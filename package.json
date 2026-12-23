@@ -1,0 +1,54 @@
+{
+  "name": "rfid-sehir-simulasyonu",
+  "version": "1.0.0",
+  "description": "Sanal RFID Okuyucu ve 3D Otonom IKA Sehir Dagitim Simulasyonu",
+  "main": "electron-main.js",
+  "private": true,
+  "author": "TeknoARGE",
+  "scripts": {
+    "start": "electron .",
+    "build": "electron-builder --win nsis",
+    "build:dir": "electron-builder --win --dir"
+  },
+  "build": {
+    "appId": "com.teknoarge.rfid-sehir-simulasyonu",
+    "productName": "Sanal RFID Sehir Simulasyonu",
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "electron-main.js",
+      "index.html",
+      "styles.css",
+      "app.js",
+      "robot-3d.js",
+      "rfid-codec.js",
+      "vendor/**/*",
+      "assets/**/*"
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "assets/icon.ico"
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Sanal RFID Sehir Simulasyonu",
+      "deleteAppDataOnUninstall": true,
+      "runAfterFinish": false
+    }
+  },
+  "devDependencies": {
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0"
+  }
+}
