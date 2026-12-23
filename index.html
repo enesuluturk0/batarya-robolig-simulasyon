@@ -1,0 +1,443 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Sanal RFID Okuyucu · Gizli Şehir Çözücü</title>
+  <link rel="icon" type="image/png" href="assets/icon.png">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <rect x="2" y="5" width="20" height="14" rx="2.5"></rect>
+            <path d="M6.5 9.5a5 5 0 0 1 0 5"></path>
+            <path d="M9.5 7.5a8 8 0 0 1 0 9"></path>
+            <line x1="14" y1="10" x2="18.5" y2="10"></line>
+            <line x1="14" y1="14" x2="17" y2="14"></line>
+          </svg>
+        </div>
+        <div>
+          <h1>Sanal RFID Okuyucu · Gizli Şehir Çözücü</h1>
+          <p class="subtitle">Donanımsız 13.56 MHz MFRC522 &amp; Şifreli UID Simülasyonu</p>
+        </div>
+      </div>
+
+      <div class="topbar-actions">
+        <span class="freq-badge"><span class="pulse-dot"></span>13.56 MHz MFRC522</span>
+
+        <label class="toggle-chip" title="Kart üzerindeki şehir isimlerini gizler; sunumda sürprizi korur.">
+          <input type="checkbox" id="toggle-spoiler" checked>
+          <span>Sunum Gizleme Modu</span>
+        </label>
+
+        <button type="button" id="btn-sound" class="btn btn-ghost" aria-pressed="true" title="Ses efektlerini aç/kapat">
+          <span id="sound-icon">🔊</span>
+          <span id="sound-label">Ses Açık</span>
+        </button>
+
+        <button type="button" id="btn-auto-demo" class="btn btn-primary">
+          <span>▶</span>
+          <span id="auto-demo-label">Otomatik Demo</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- 3D Autonomous RFID UGV & City Delivery Platform -->
+    <section class="panel arena-panel">
+      <div class="panel-header">
+        <div>
+          <h2>3D Otonom RFID İnsansız Kara Aracı &amp; Dağıtım Platformu</h2>
+          <span class="hint-text">İki robotlu dağıtım sahası: solda <strong>Asansörlü İKA</strong> (5 küp LIFO, çift DC motor + ön duvar RFID), yanında <strong>Robotik Kollu İKA</strong> (tek küp al, bilekten RFID oku, şehre bırak).</span>
+        </div>
+        <div class="arena-header-stats">
+          <button type="button" id="btn-spawn-cubes-3d" class="btn btn-primary btn-mini-lg">🎲 Yeni Senaryo (7 Küp / 5 Şehir)</button>
+          <button type="button" id="btn-race-both" class="btn btn-race-both btn-mini-lg">🏁 İkisini Aynı Anda Başlat</button>
+          <div class="mode-toggle-group arena-mode-group" role="group" aria-label="Saha Modu">
+            <button type="button" id="btn-arena-twin" class="btn btn-mini-lg mode-pill active" title="Her robot kendi platformunda yarışır">🏟️ İkiz Saha</button>
+            <button type="button" id="btn-arena-versus" class="btn btn-mini-lg mode-pill versus-pill" title="İki robot aynı Üniversite Sahasında 5 şehir için kapışır">⚔️ Kapışma (1v1)</button>
+          </div>
+          <span id="robot-mission-badge" class="mission-badge idle">HAZIR · BEKLEMEDE</span>
+          <span id="robot-delivered-count" class="deck-progress">Teslim: 0</span>
+          <button type="button" id="btn-robot-speed" class="btn btn-secondary btn-mini-lg">Hız: 1x</button>
+          <div class="robot-mode-switcher" role="group" aria-label="Robot ve Sürüş Modu Seçimi">
+            <div class="mode-toggle-group robot-group-elevator" role="group" aria-label="Asansörlü Robot Modu">
+              <button type="button" id="btn-mode-auto" class="btn btn-mini-lg mode-pill active">🏗️ Asansör · Otonom</button>
+              <button type="button" id="btn-mode-manual" class="btn btn-mini-lg mode-pill">🎮 Asansör · Manuel</button>
+            </div>
+            <div class="mode-toggle-group robot-group-arm" role="group" aria-label="Robotik Kollu Robot Modu">
+              <button type="button" id="btn-arm-auto" class="btn btn-mini-lg mode-pill arm-pill">🦾 Kollu · Otonom</button>
+              <button type="button" id="btn-arm-manual" class="btn btn-mini-lg mode-pill arm-pill">🎮 Kollu · Manuel</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div id="race-scoreboard" class="race-scoreboard" aria-label="İki Platform Süre ve Fark Sayacı">
+        <div class="race-card race-card-elev">
+          <div class="race-card-top">
+            <span id="race-name-elevator" class="race-name">🏗️ Asansörlü İKA · Platform 1</span>
+            <span id="race-stat-elevator" class="race-pill idle">HAZIR · 0/5</span>
+          </div>
+          <strong id="race-time-elevator" class="race-time mono">00.00 sn</strong>
+        </div>
+        <div class="race-card race-card-diff">
+          <div id="race-diff-label" class="race-diff-label">⏱️ Süre Farkı (Δt)</div>
+          <strong id="race-time-diff" class="race-diff mono">0.00 sn</strong>
+          <span id="race-winner-badge" class="race-winner">İkisini aynı anda başlatmaya hazır</span>
+        </div>
+        <div class="race-card race-card-arm">
+          <div class="race-card-top">
+            <span id="race-name-arm" class="race-name">🦾 Robotik Kollu İKA · Platform 2</span>
+            <span id="race-stat-arm" class="race-pill idle">HAZIR · 0/5</span>
+          </div>
+          <strong id="race-time-arm" class="race-time mono">00.00 sn</strong>
+        </div>
+      </div>
+
+      <div class="arena-split">
+        <div id="robot-3d-viewport" class="robot-3d-viewport" aria-label="3D Robot ve Şehir Dağıtım Platformu">
+          <div class="arena-hud-top">
+            <div class="hud-group" role="group" aria-label="Kamera Açıları">
+              <button type="button" id="btn-cam-both" class="hud-btn active" title="İki platformu yan yana göster">İki Platform</button>
+              <button type="button" id="btn-cam-rts" class="hud-btn" title="WASD ile serbest RTS kamera">RTS (WASD)</button>
+              <button type="button" id="btn-cam-overview" class="hud-btn">Genel</button>
+              <button type="button" id="btn-cam-robot" class="hud-btn">Robot</button>
+              <button type="button" id="btn-cam-oled" class="hud-btn">OLED Yakın</button>
+              <button type="button" id="btn-cam-follow" class="hud-btn">Takip</button>
+            </div>
+            <div class="hud-group" role="group" aria-label="Yakınlaştırma">
+              <button type="button" id="btn-zoom-in" class="hud-btn" title="Yakınlaştır">+</button>
+              <button type="button" id="btn-zoom-out" class="hud-btn" title="Uzaklaştır">−</button>
+              <button type="button" id="btn-cam-reset" class="hud-btn" title="Kamerayı Sıfırla">↺</button>
+            </div>
+          </div>
+
+          <div id="cube-hover-tip" class="cube-hover-tip hidden"></div>
+
+          <div id="manual-controller" class="manual-controller hidden" aria-label="Manuel Robot Kumandası">
+            <div class="rc-header">
+              <span id="rc-robot-title">🎮 ASANSÖRLÜ KUMANDA</span>
+              <span class="rc-grav-tag">g = 9.8 m/s²</span>
+            </div>
+            <div class="rc-body">
+              <div class="rc-dpad" role="group" aria-label="Yön Tuşları">
+                <button type="button" id="rc-btn-up" class="rc-key rc-up" title="İleri (↑)">▲</button>
+                <button type="button" id="rc-btn-left" class="rc-key rc-left" title="Sola Dön (←)">◀</button>
+                <button type="button" id="rc-btn-brake" class="rc-key rc-center" title="Fren (Boşluk)">■</button>
+                <button type="button" id="rc-btn-right" class="rc-key rc-right" title="Sağa Dön (→)">▶</button>
+                <button type="button" id="rc-btn-down" class="rc-key rc-down" title="Geri (↓)">▼</button>
+              </div>
+              <div class="rc-actions">
+                <button type="button" id="rc-btn-pickup" class="rc-act-btn rc-act-primary" title="Yakındaki küpü al ve okut (Enter)">📥 Al / Oku</button>
+                <button type="button" id="rc-btn-drop" class="rc-act-btn" title="Alttaki küpü bırak (B)">📤 Bırak</button>
+                <button type="button" id="rc-btn-boom" class="rc-act-btn" title="Dış bacayı indir/kaldır (G)">🪜 Baca Kol</button>
+                <button type="button" id="rc-btn-respawn" class="rc-act-btn rc-act-warn" title="Robotu başlangıca bırak (R)">↺ Başlangıç</button>
+              </div>
+            </div>
+            <div id="rc-status-line" class="rc-status mono">ZEMİNDE · 0.0 m/s · Yön tuşları ile sür</div>
+          </div>
+
+          <div id="arena-hud-hint" class="arena-hud-bottom">
+            RTS Kamera: WASD / Ok (Shift: Hızlı) &middot; Q/E veya Sürükle: Döndür &middot; Tekerlek: Yakınlaştır &middot; Küpe Tıkla: Bacaya Al ve Okut
+          </div>
+        </div>
+
+        <aside id="chimney-panel" class="chimney-panel" aria-label="Baca İçi Canlı Simülasyon Ekranı">
+          <div class="chimney-header">
+            <div class="chimney-title-row">
+              <h3 id="chimney-panel-title">Baca İçi Canlı Ekran</h3>
+              <span id="chimney-capacity-badge" class="deck-progress">0 / 5 Küp</span>
+            </div>
+            <span id="chimney-state-badge" class="mission-badge idle">HAZIR</span>
+          </div>
+
+          <div class="chimney-canvas-wrap">
+            <canvas id="chimney-canvas" width="340" height="450" aria-label="Çift DC motorlu sıkıştırmalı asansör ve en alt kat ön duvar RFID okuyucu LIFO simülasyonu"></canvas>
+          </div>
+
+          <div id="chimney-live-action" class="chimney-live-action">Üniversite Sahası hazır. Küp dıştan RFID ile okunur, sabit makaralı asansörle yukarı çekilir, IMU rampada dengeler ve 4× renk sensörü mavi kareyi algılayıp bırakır.</div>
+          <button type="button" id="btn-dispatch-chimney" class="btn btn-primary btn-full" disabled>🚀 Bacadaki Küpleri Dağıt</button>
+        </aside>
+
+        <aside id="sensor-panel" class="sensor-panel" aria-label="Canlı IMU ve 4× Alt Renk Sensörü Ekranı">
+          <div class="sensor-panel-title">Canlı Sensör İzleme</div>
+          <div id="sensor-dashboard" class="sensor-dashboard" aria-label="Canlı IMU ve 4× Alt Renk Sensörü Değerleri">
+            <div id="imu-sensor-card" class="sensor-card">
+              <div class="sensor-card-head">
+                <span>🧭 IMU Denge Sensörü</span>
+                <span id="imu-status-pill" class="sensor-pill ok">STABİL</span>
+              </div>
+              <canvas id="imu-live-canvas" width="240" height="112" aria-label="Canlı IMU eğim ufuk çizgisi ve grafik"></canvas>
+              <div class="sensor-kv-grid mono">
+                <div><span>Eğim:</span> <strong id="imu-pitch-val">+0.0°</strong></div>
+                <div><span>Yalpa:</span> <strong id="imu-roll-val">0.0°</strong></div>
+                <div><span>CoG:</span> <strong id="imu-cog-val">0.58m · 0k</strong></div>
+                <div><span>Tork:</span> <strong id="imu-torque-val">50/50%</strong></div>
+                <div><span>Hız:</span> <strong id="imu-speed-val">%100</strong></div>
+                <div><span>Yükseklik:</span> <strong id="imu-lift-val">+0 cm</strong></div>
+              </div>
+              <div id="imu-action-note" class="sensor-note">Düz zemin — normal sürüş ve 50/50 teker torku.</div>
+            </div>
+
+            <div id="color-sensor-card" class="sensor-card">
+              <div class="sensor-card-head">
+                <span>🎨 4× Alt RGB Renk Sensörü</span>
+                <span id="cs-summary-pill" class="sensor-pill idle">0/4 ARIYOR</span>
+              </div>
+              <canvas id="color-sensor-canvas" width="240" height="122" aria-label="Canlı 4× alt renk sensörü mavi alan kontrol ekranı"></canvas>
+              <div class="cs-grid mono">
+                <div id="cs-tile-0" class="cs-tile"><i id="cs-dot-0" class="cs-dot"></i><span>ÖN-SOL</span><strong id="cs-rgb-0">ZEMİN</strong></div>
+                <div id="cs-tile-1" class="cs-tile"><i id="cs-dot-1" class="cs-dot"></i><span>ÖN-SAĞ</span><strong id="cs-rgb-1">ZEMİN</strong></div>
+                <div id="cs-tile-2" class="cs-tile"><i id="cs-dot-2" class="cs-dot"></i><span>ARKA-SOL</span><strong id="cs-rgb-2">ZEMİN</strong></div>
+                <div id="cs-tile-3" class="cs-tile"><i id="cs-dot-3" class="cs-dot"></i><span>ARKA-SAĞ</span><strong id="cs-rgb-3">ZEMİN</strong></div>
+              </div>
+              <div id="cs-action-note" class="sensor-note">Alt 4 renk sensörü mavi şehir karesini tarıyor...</div>
+            </div>
+          </div>
+        </aside>
+      </div>
+    </section>
+
+    <main class="main-grid">
+      <!-- Virtual Hardware Stage -->
+      <section class="panel hardware-stage">
+        <div class="panel-header">
+          <h2>Sanal Donanım Sahnesi</h2>
+          <span class="hint-text">Kartı okuyucuya sürükleyip bırakın veya kart üzerindeki <strong>Okut</strong> butonuna basın</span>
+        </div>
+
+        <div class="stage-grid">
+          <!-- Virtual MFRC522 PCB -->
+          <div id="rfid-reader" class="rfid-pcb" tabindex="0" aria-label="Sanal MFRC522 RFID Okuyucu">
+            <div class="rf-waves" aria-hidden="true">
+              <span></span><span></span><span></span>
+            </div>
+
+            <div class="pcb-top-row">
+              <span class="pcb-label">MFRC522</span>
+              <span class="pcb-rev">VIRTUAL PCB v2.0</span>
+              <div class="led-group">
+                <div class="led-item">
+                  <span class="led led-pwr" id="led-power"></span>
+                  <small>PWR</small>
+                </div>
+                <div class="led-item">
+                  <span class="led led-status" id="led-status"></span>
+                  <small>OK/ERR</small>
+                </div>
+              </div>
+            </div>
+
+            <div class="pcb-center">
+              <svg class="antenna-svg" viewBox="0 0 200 130" fill="none" aria-hidden="true">
+                <rect x="10" y="10" width="180" height="110" rx="14" stroke="#d4a74b" stroke-width="2.5" opacity="0.9"></rect>
+                <rect x="20" y="20" width="160" height="90" rx="10" stroke="#d4a74b" stroke-width="2" opacity="0.72"></rect>
+                <rect x="30" y="30" width="140" height="70" rx="7" stroke="#d4a74b" stroke-width="1.6" opacity="0.54"></rect>
+                <rect x="40" y="40" width="120" height="50" rx="5" stroke="#d4a74b" stroke-width="1.3" opacity="0.38"></rect>
+                <rect x="78" y="46" width="44" height="38" rx="4" fill="#131922" stroke="#475569" stroke-width="1.5"></rect>
+                <text x="100" y="63" text-anchor="middle" fill="#cbd5e1" font-size="8" font-family="monospace">RC522</text>
+                <text x="100" y="74" text-anchor="middle" fill="#38bdf8" font-size="7" font-family="monospace">13.56M</text>
+              </svg>
+              <div class="drop-caption" id="drop-caption">Kartı Buraya Yaklaştırın</div>
+            </div>
+
+            <div class="pcb-pins" aria-hidden="true">
+              <span>SDA</span><span>SCK</span><span>MOSI</span><span>MISO</span><span>IRQ</span><span>GND</span><span>RST</span><span>3.3V</span>
+            </div>
+
+            <!-- Floating animated card used during click-to-tap and auto-demo -->
+            <div id="tap-ghost" class="tap-ghost" aria-hidden="true">
+              <div class="tap-ghost-chip"></div>
+              <div class="tap-ghost-uid" id="tap-ghost-uid">00-00-00-00</div>
+            </div>
+          </div>
+
+          <!-- Virtual 20x4 LCD + Result Card -->
+          <div class="display-column">
+            <div class="lcd-bezel">
+              <div class="lcd-screen" id="lcd-screen" role="status" aria-live="polite">
+                <div class="lcd-line" id="lcd-line-0">Sanal RFID Okuyucu  </div>
+                <div class="lcd-line" id="lcd-line-1">Durum: Kart Bekliyor</div>
+                <div class="lcd-line" id="lcd-line-2">Mod A: 4B | Mod B:N+</div>
+                <div class="lcd-line" id="lcd-line-3">13.56MHz RC522 HAZIR</div>
+              </div>
+              <div class="lcd-meta">20×4 Karakter LCD Simülatörü</div>
+            </div>
+
+            <div id="result-banner" class="result-banner state-idle">
+              <div class="result-badge" id="result-badge">BEKLEMEDE</div>
+              <div class="result-main">
+                <div class="result-city" id="result-city">Kart Okutulmadı</div>
+                <div class="result-sub" id="result-sub">Aşağıdaki desteden bir kart okutun veya manuel hex ID gönderin.</div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Live Step-by-Step Decoder -->
+        <div class="decoder-panel">
+          <div class="decoder-header">
+            <h3>Canlı Bayt ve Çözümleme Analizi</h3>
+            <span class="decoder-mode-tag" id="decoder-mode-tag">Henüz okuma yapılmadı</span>
+          </div>
+
+          <div class="byte-legend">
+            <span class="legend-item"><i class="dot role-header"></i>Başlık</span>
+            <span class="legend-item"><i class="dot role-salt"></i>Salt</span>
+            <span class="legend-item"><i class="dot role-length"></i>Uzunluk</span>
+            <span class="legend-item"><i class="dot role-payload"></i>Gizli Veri</span>
+            <span class="legend-item"><i class="dot role-integrity"></i>Bütünlük</span>
+            <span class="legend-item"><i class="dot role-checksum"></i>Checksum</span>
+          </div>
+
+          <div id="byte-chips" class="byte-chips">
+            <div class="empty-state">Bir kart okutulduğunda her baytın görevi ve XOR çözümleme adımları burada görünecektir.</div>
+          </div>
+
+          <ol id="decode-steps" class="decode-steps"></ol>
+        </div>
+      </section>
+
+      <!-- Side Column: Tools & Serial Monitor -->
+      <aside class="side-column">
+        <section class="panel tools-panel">
+          <div class="tabs" role="tablist">
+            <button type="button" class="tab-btn active" data-tab="encode" role="tab" aria-selected="true">Kart Üretici</button>
+            <button type="button" class="tab-btn" data-tab="manual" role="tab" aria-selected="false">Manuel ID Testi</button>
+            <button type="button" class="tab-btn" data-tab="code" role="tab" aria-selected="false">Arduino &amp; Python</button>
+          </div>
+
+          <!-- Tab 1: Encoder -->
+          <div id="tab-encode" class="tab-content active">
+            <div class="mode-switch">
+              <button type="button" class="mode-btn active" data-mode="A" id="enc-mode-a">Mod A · 4-Byte Plaka</button>
+              <button type="button" class="mode-btn" data-mode="B" id="enc-mode-b">Mod B · Tam Şehir Adı</button>
+            </div>
+
+            <div id="enc-panel-a" class="enc-group">
+              <label for="enc-plate-search">İl Ara / Plaka Seç (01–81)</label>
+              <input type="text" id="enc-plate-search" class="input" placeholder="Şehir veya plaka yaz (örn: Trabzon, 61)">
+              <select id="enc-plate-select" class="input"></select>
+            </div>
+
+            <div id="enc-panel-b" class="enc-group hidden">
+              <label for="enc-city-input">Gizlenecek Şehir Adı (UTF-8, maks. 32 bayt)</label>
+              <input type="text" id="enc-city-input" class="input" value="Kapadokya" maxlength="32" placeholder="Örn: Eskişehir, Şanlıurfa, Tokyo">
+              <div class="field-meta" id="enc-utf8-count">9 / 32 UTF-8 bayt</div>
+            </div>
+
+            <div class="enc-salt-row">
+              <div>
+                <label for="enc-salt-input">Salt Baytı (00–FF, boş = rastgele)</label>
+                <input type="text" id="enc-salt-input" class="input mono" maxlength="4" placeholder="Rastgele (örn: 4E)">
+              </div>
+              <button type="button" id="btn-rand-salt" class="btn btn-secondary">Rastgele</button>
+            </div>
+
+            <div class="preview-box">
+              <div class="preview-label">Üretilen Şifreli RFID ID</div>
+              <div class="preview-hex mono" id="enc-preview-hex">--</div>
+              <div class="preview-note" id="enc-preview-note">Aynı şehir her farklı Salt ile bambaşka bir hex ID üretir.</div>
+            </div>
+
+            <div class="enc-actions">
+              <button type="button" id="btn-add-card" class="btn btn-secondary">Desteye Ekle</button>
+              <button type="button" id="btn-encode-scan" class="btn btn-primary">Hemen Okut</button>
+            </div>
+            <div class="enc-actions">
+              <button type="button" id="btn-add-empty-cubes" class="btn btn-secondary">+2 Boş Kutu Ekle</button>
+              <button type="button" id="btn-shuffle-custom" class="btn btn-secondary">Küpleri Karıştır</button>
+            </div>
+          </div>
+
+          <!-- Tab 2: Manual ID -->
+          <div id="tab-manual" class="tab-content hidden">
+            <label for="manual-id-input">Hex RFID ID (<code>-</code>, <code>:</code> veya boşluk ile ayırın)</label>
+            <textarea id="manual-id-input" class="input mono" rows="3" placeholder="Örn: 4E-36-7B-C6 veya E2-2A-1F-..."></textarea>
+            <div class="quick-samples">
+              <button type="button" class="chip-btn" data-sample="4E-36-7B-C6">İstanbul (Mod A)</button>
+              <button type="button" class="chip-btn" data-sample="E2-2A-1F-40-25-D5-C3-A9-B7-88-8E-60-29">İstanbul (Mod B)</button>
+              <button type="button" class="chip-btn" data-sample="DE-AD-BE-EF">Sahte Kart</button>
+            </div>
+            <div class="enc-actions">
+              <button type="button" id="btn-corrupt-manual" class="btn btn-secondary" title="Son baytı 1 değiştirerek bütünlük testini gösterir">1 Bayt Boz</button>
+              <button type="button" id="btn-manual-scan" class="btn btn-primary">Okuyucuya Gönder</button>
+            </div>
+          </div>
+
+          <!-- Tab 3: Arduino & Python -->
+          <div id="tab-code" class="tab-content hidden">
+            <p class="code-intro">Bu projedeki protokol hem tarayıcıda hem <strong>Arduino (Wokwi)</strong> hem de <strong>Python</strong> üzerinde birebir aynı bayt formatını kullanır.</p>
+
+            <div class="snippet-block">
+              <div class="snippet-head">
+                <span>arduino/rfid_sehir_okuyucu.ino</span>
+                <button type="button" class="chip-btn" data-copy-target="snippet-arduino">Kopyala</button>
+              </div>
+              <pre id="snippet-arduino" class="code-pre"><code>// Serial Monitor (9600 baud):
+// 4E-36-7B-C6   -&gt; [Mod A] 34 - İstanbul
+// ENCODE A 35   -&gt; İzmir için 4-Byte UID üretir
+// ENCODE B Van  -&gt; Van için Mod B blok üretir
+// Wokwi: arduino/wokwi/diagram.json</code></pre>
+            </div>
+
+            <div class="snippet-block">
+              <div class="snippet-head">
+                <span>python/rfid_sehir_simulator.py</span>
+                <button type="button" class="chip-btn" data-copy-target="snippet-python">Kopyala</button>
+              </div>
+              <pre id="snippet-python" class="code-pre"><code># Terminal simülasyonu:
+python rfid-sehir-simulasyonu/python/rfid_sehir_simulator.py
+
+# Otomatik doğrulama testi:
+python rfid-sehir-simulasyonu/python/rfid_sehir_simulator.py --test</code></pre>
+            </div>
+          </div>
+        </section>
+
+        <!-- Virtual Serial Monitor -->
+        <section class="panel serial-panel">
+          <div class="panel-header">
+            <h2>Sanal Seri Monitör <span class="baud">9600 baud</span></h2>
+            <div class="serial-actions">
+              <button type="button" id="btn-copy-log" class="btn btn-mini">Kopyala</button>
+              <button type="button" id="btn-clear-log" class="btn btn-mini">Temizle</button>
+            </div>
+          </div>
+          <div id="serial-log" class="serial-log mono" aria-live="polite"></div>
+        </section>
+      </aside>
+    </main>
+
+    <!-- Virtual Card Deck -->
+    <section class="panel deck-panel">
+      <div class="panel-header">
+        <div>
+          <h2>Sanal RFID Küp Destesi</h2>
+          <span class="hint-text" id="deck-hint">7 küpten 5'i gizli şehir, 2'si boş çip içerir. 3D sahnede bir küpe tıklayın: robot çipi okuyup eşleşen şehre QR kodlu rotadan taşısın.</span>
+        </div>
+        <div class="deck-controls">
+          <span id="deck-progress" class="deck-progress">Şehir: 0 / 5 · Boş: 0 / 2</span>
+          <select id="random-mode-select" class="input input-compact" aria-label="Rastgele küp modu">
+            <option value="mixed" selected>Karışık (Mod A + B)</option>
+            <option value="A">Sadece Mod A (4-Byte)</option>
+            <option value="B">Sadece Mod B (UTF-8)</option>
+          </select>
+          <button type="button" id="btn-random-cards" class="btn btn-primary">🎲 Yeni Senaryo (7 Küp / 5 Şehir)</button>
+          <button type="button" id="btn-clear-cards" class="btn btn-secondary">Temizle</button>
+        </div>
+      </div>
+      <div id="card-deck" class="card-deck"></div>
+    </section>
+  </div>
+
+  <script src="vendor/three.min.js"></script>
+  <script src="rfid-codec.js"></script>
+  <script src="robot-3d.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
