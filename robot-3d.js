@@ -9505,12 +9505,20 @@
       setCameraPreset('rts');
     });
 
-    el('btn-robot-speed').addEventListener('click', function () {
+    function cycleSpeed() {
       var speeds = [1, 2, 3, 4];
       var nextIdx = (speeds.indexOf(state.speedMultiplier) + 1) % speeds.length;
       state.speedMultiplier = speeds[nextIdx];
-      el('btn-robot-speed').textContent = 'Hız: ' + state.speedMultiplier + 'x';
-    });
+      var label = 'Hız: ' + state.speedMultiplier + 'x';
+      var btnMainSpeed = el('btn-robot-speed');
+      var btnFsSpeed = el('btn-fs-speed');
+      if (btnMainSpeed) btnMainSpeed.textContent = label;
+      if (btnFsSpeed) btnFsSpeed.textContent = label;
+    }
+
+    el('btn-robot-speed').addEventListener('click', cycleSpeed);
+    var btnFsSpeedEl = el('btn-fs-speed');
+    if (btnFsSpeedEl) btnFsSpeedEl.addEventListener('click', cycleSpeed);
 
     // Fullscreen Competition Arena controls
     var btnArenaFs = el('btn-arena-fullscreen');
@@ -9693,6 +9701,8 @@
       btnHud.textContent = on ? '✕' : '⛶';
       btnHud.title = on ? 'Tam Ekrandan Çık (Esc)' : 'Tam Ekran (Esc ile çık)';
     }
+    var btnFsSpeed = el('btn-fs-speed');
+    if (btnFsSpeed) btnFsSpeed.textContent = 'Hız: ' + state.speedMultiplier + 'x';
   }
 
   function scheduleFullscreenResize() {
