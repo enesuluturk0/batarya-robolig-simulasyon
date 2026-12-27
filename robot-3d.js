@@ -1238,7 +1238,21 @@
     onCardDropped: null,
     onCubeClicked: null,
     onBatchDelivered: null,
-    lastTeleUpdate: 0
+    lastTeleUpdate: 0,
+
+    // Time Control: Pause & Rewind / Timeline Scrubbing (20 Hz snapshot ring buffer = 120s)
+    timeCtrl: {
+      paused: false,
+      rewinding: false,
+      simTime: 0,
+      recordAccum: 0,
+      sampleInterval: 0.05,
+      maxFrames: 2400,
+      history: [],
+      cursor: -1,
+      cursorFloat: 0,
+      lastDomUpdate: 0
+    }
   };
 
   function setMoodLighting(mode) {
@@ -4403,6 +4417,7 @@
       state.scenarioCityDelivered = 0;
       updateDeliveredHud();
       drawOled('Sanal RFID · HAZIR', 'KUP BEKLIYOR', 'Yeni senaryo baslat', '#38bdf8');
+      resetTimeHistory();
       return;
     }
 
@@ -4454,6 +4469,7 @@
     setChimneyStatus('Senaryo hazır (' + cards.length + ' küp). Bir küpe tıklayın: dış kol uzanıp altı açık bacayı kutunun üstüne indirsin.', 'HAZIR · 0/5', 'idle');
     updateRaceDom(true);
     updateTelemetry(true);
+    resetTimeHistory();
   }
 
   function ensureStationForCity(city, plateFormatted) {
@@ -8334,6 +8350,9 @@
   function startSimultaneousRace(cards, callbacks) {
     if (!state.ready || !cards || cards.length === 0) return false;
     callbacks = callbacks || {};
+    if (state.timeCtrl.paused || state.timeCtrl.rewinding) {
+      setTimePaused(false);
+    }
     state.controlMode = 'auto';
     state.activeRobot = 'elevator';
     var rcPanel = el('manual-controller');
@@ -8408,6 +8427,620 @@
     if (state.rafId === null || state.rafId === undefined) animate();
   }
 
+  function formatTimeSec(sec) {
+    var s = Math.max(0, Number(sec) || 0);
+    return (s < 10 ? '0' : '') + s.toFixed(2);
+  }
+
+  function cloneWaypoints(wps) {
+    if (!wps || !wps.length) return [];
+    return wps.map(function (p) { return { x: p.x, z: p.z }; });
+  }
+
+  function clonePos(p) {
+    return p ? { x: p.x, z: p.z } : null;
+  }
+
+  function collectAllTrackedCubes() {
+    var seen = [];
+    function addList(list) {
+      if (!list) return;
+      for (var i = 0; i < list.length; i++) {
+        var c = list[i];
+        if (c && c.group && seen.indexOf(c) === -1) seen.push(c);
+      }
+    }
+    addList(state.dockCubes);
+    addList(state.tempCubes);
+    addList(state.physCubes);
+    addList(state.arm.dockCubes);
+    addList(state.arm.tempCubes);
+    addList(state.arm.physCubes);
+    return seen;
+  }
+
+  function captureStationSnap(st) {
+    return {
+      st: st,
+      city: st.city,
+      plateFormatted: st.plateFormatted,
+      deliveredCount: st.deliveredCount,
+      chipMatched: st.chipMatched,
+      flashTimer: st.flashTimer,
+      matchBannerTimer: st.matchBannerTimer,
+      matchBannerVisible: Boolean(st.matchBanner && st.matchBanner.visible),
+      claimedBy: st.claimedBy || null
+    };
+  }
+
+  function captureTimeSnapshot() {
+    var tc = state.timeCtrl;
+    var arm = state.arm;
+    var tracked = collectAllTrackedCubes();
+    var cubesSnap = tracked.map(function (c) {
+      return {
+        cube: c,
+        parent: c.group.parent || null,
+        visible: c.group.visible,
+        px: c.group.position.x,
+        py: c.group.position.y,
+        pz: c.group.position.z,
+        rx: c.group.rotation.x,
+        ry: c.group.rotation.y,
+        rz: c.group.rotation.z,
+        status: c.status,
+        x: c.x,
+        z: c.z,
+        vy: c.vy,
+        grounded: c.grounded,
+        floorY: c.floorY,
+        stationWorldX: c.stationWorldX,
+        stationWorldZ: c.stationWorldZ,
+        ringOpacity: c.ringMat ? c.ringMat.opacity : 0,
+        ringColor: c.ringMat ? c.ringMat.color.getHex() : 0x38bdf8,
+        inPhysElev: state.physCubes.indexOf(c) !== -1,
+        inPhysArm: arm.physCubes.indexOf(c) !== -1
+      };
+    });
+
+    var badgeEl = el('robot-mission-badge');
+    return {
+      simTime: tc.simTime,
+      versusDeadlockTimer: state.versusDeadlockTimer,
+      deliveredTotal: state.deliveredTotal,
+      scenarioCityTarget: state.scenarioCityTarget,
+      scenarioCityDelivered: state.scenarioCityDelivered,
+      nextFallbackBay: state.nextFallbackBay,
+      lastCityLabel: state.lastCityLabel,
+      platformLightMode: state.platformLightMode,
+      roadXray: state.roadXray,
+      matchBeamTimer: state.matchBeamTimer,
+      missionBadgeText: badgeEl ? badgeEl.textContent : '',
+      missionBadgeClass: badgeEl ? badgeEl.className : 'mission-badge idle',
+
+      // Elevator UGV kinematics & mission state
+      robotX: state.robotX,
+      robotY: state.robotY,
+      robotZ: state.robotZ,
+      robotVy: state.robotVy,
+      robotGrounded: state.robotGrounded,
+      robotFallPitch: state.robotFallPitch,
+      robotFallRoll: state.robotFallRoll,
+      suspOffset: state.suspOffset,
+      suspVel: state.suspVel,
+      chassisPitch: state.chassisPitch,
+      chassisRoll: state.chassisRoll,
+      prevRobotSpeed: state.prevRobotSpeed,
+      robotAccel: state.robotAccel,
+      robotYawRate: state.robotYawRate,
+      upperHeading: state.upperHeading,
+      lowerHeading: state.lowerHeading,
+      robotHeading: state.robotHeading,
+      robotSpeed: state.robotSpeed,
+      robotForwardSpeed: state.robotForwardSpeed,
+      robotStrafeSpeed: state.robotStrafeSpeed,
+      wasOnRamp: state.wasOnRamp,
+      robotLocation: state.robotLocation,
+      steerAngle: state.steerAngle,
+      pivotState: state.pivotState,
+      pivotPauseTimer: state.pivotPauseTimer,
+      lowerTurnDir: state.lowerTurnDir,
+      manualVel: state.manualVel,
+      autoSpeed: state.autoSpeed,
+      manualSteer: state.manualSteer,
+      manualBoomTarget: state.manualBoomTarget,
+      manualDropToGround: state.manualDropToGround,
+      manualDropPos: clonePos(state.manualDropPos),
+      boomExtend: state.boomExtend,
+      chimneyDrop: state.chimneyDrop,
+      pinchFrac: state.pinchFrac,
+      rollerAngle: state.rollerAngle,
+      rollerDir: state.rollerDir,
+      rollerShiftOffset: state.rollerShiftOffset,
+      activeSlotIndex: state.activeSlotIndex,
+      chimneyActiveCube: state.chimneyActiveCube,
+      chimneyPhaseProgress: state.chimneyPhaseProgress,
+      dischargedCubePlaced: state.dischargedCubePlaced,
+      lastDischarged: state.lastDischarged,
+      deliveringBatch: state.deliveringBatch,
+      chimneyStack: state.chimneyStack.map(function (it) { return Object.assign({}, it); }),
+      chimneyLiveText: state.chimneyLiveText,
+      chimneyBadgeText: state.chimneyBadgeText,
+      chimneyBadgeClass: state.chimneyBadgeClass,
+      queue: state.queue.slice(),
+      activeMission: state.activeMission,
+      activeCube: state.activeCube,
+      phase: state.phase,
+      phaseTimer: state.phaseTimer,
+      waypoints: cloneWaypoints(state.waypoints),
+      waypointIndex: state.waypointIndex,
+      currentTargetBay: state.currentTargetBay,
+      imu: Object.assign({}, state.imu),
+      imuPitchHistory: state.imuPitchHistory.slice(),
+      colorSensorDetectedCount: state.colorSensorDetectedCount,
+      colorSensorMatchedStation: state.colorSensorMatchedStation,
+
+      // Robotic Arm UGV kinematics & mission state
+      arm: {
+        x: arm.x,
+        y: arm.y,
+        z: arm.z,
+        vy: arm.vy,
+        grounded: arm.grounded,
+        heading: arm.heading,
+        speed: arm.speed,
+        forwardSpeed: arm.forwardSpeed,
+        strafeSpeed: arm.strafeSpeed,
+        wasOnRamp: arm.wasOnRamp,
+        prevSpeed: arm.prevSpeed,
+        accel: arm.accel,
+        yawRate: arm.yawRate,
+        steerAngle: arm.steerAngle,
+        suspOffset: arm.suspOffset,
+        suspVel: arm.suspVel,
+        chassisPitch: arm.chassisPitch,
+        chassisRoll: arm.chassisRoll,
+        fallPitch: arm.fallPitch,
+        fallRoll: arm.fallRoll,
+        manualVel: arm.manualVel,
+        autoSpeed: arm.autoSpeed,
+        manualSteer: arm.manualSteer,
+        manualArmTarget: arm.manualArmTarget,
+        location: arm.location,
+        reachZ: arm.reachZ,
+        reachY: arm.reachY,
+        jawOpen: arm.jawOpen,
+        queue: arm.queue.slice(),
+        phase: arm.phase,
+        phaseTimer: arm.phaseTimer,
+        phaseProgress: arm.phaseProgress,
+        waypoints: cloneWaypoints(arm.waypoints),
+        waypointIndex: arm.waypointIndex,
+        activeMission: arm.activeMission,
+        activeCube: arm.activeCube,
+        heldItem: arm.heldItem ? Object.assign({}, arm.heldItem) : null,
+        targetBay: arm.targetBay,
+        manualDropToGround: arm.manualDropToGround,
+        manualDropPos: clonePos(arm.manualDropPos),
+        cubeReleased: arm.cubeReleased,
+        lastDelivered: arm.lastDelivered,
+        scenarioCityTarget: arm.scenarioCityTarget,
+        scenarioCityDelivered: arm.scenarioCityDelivered,
+        deliveredTotal: arm.deliveredTotal,
+        nextFallbackBay: arm.nextFallbackBay,
+        platformLightMode: arm.platformLightMode,
+        roadXray: arm.roadXray,
+        matchBeamTimer: arm.matchBeamTimer,
+        liveText: arm.liveText,
+        badgeText: arm.badgeText,
+        badgeClass: arm.badgeClass
+      },
+
+      race: {
+        active: state.race.active,
+        elapsed: state.race.elapsed,
+        elevatorDone: state.race.elevatorDone,
+        elevatorTime: state.race.elevatorTime,
+        armDone: state.race.armDone,
+        armTime: state.race.armTime,
+        winner: state.race.winner
+      },
+
+      stations: state.stations.map(captureStationSnap),
+      p2Stations: (arm.p2Stations || []).map(captureStationSnap),
+      cubes: cubesSnap
+    };
+  }
+
+  function restoreStationSnap(ss) {
+    var st = ss.st;
+    var signDirty = (st.deliveredCount !== ss.deliveredCount || st.chipMatched !== ss.chipMatched || st.city !== ss.city);
+    st.city = ss.city;
+    st.plateFormatted = ss.plateFormatted;
+    st.deliveredCount = ss.deliveredCount;
+    st.chipMatched = ss.chipMatched;
+    st.flashTimer = ss.flashTimer;
+    st.matchBannerTimer = ss.matchBannerTimer;
+    st.claimedBy = ss.claimedBy;
+    if (st.matchBanner) st.matchBanner.visible = ss.matchBannerVisible;
+    if (signDirty) drawStationSign(st);
+  }
+
+  function restoreTimeSnapshot(idx) {
+    var tc = state.timeCtrl;
+    if (!tc.history.length) return;
+    var clamped = Math.max(0, Math.min(tc.history.length - 1, idx));
+    var snap = tc.history[clamped];
+    var arm = state.arm;
+
+    tc.cursor = clamped;
+    tc.cursorFloat = clamped;
+    tc.simTime = snap.simTime;
+    state.versusDeadlockTimer = snap.versusDeadlockTimer;
+    state.deliveredTotal = snap.deliveredTotal;
+    state.scenarioCityTarget = snap.scenarioCityTarget;
+    state.scenarioCityDelivered = snap.scenarioCityDelivered;
+    state.nextFallbackBay = snap.nextFallbackBay;
+    state.lastCityLabel = snap.lastCityLabel;
+    state.roadXray = snap.roadXray;
+    state.matchBeamTimer = snap.matchBeamTimer;
+
+    var badgeEl = el('robot-mission-badge');
+    if (badgeEl && snap.missionBadgeText) {
+      badgeEl.textContent = snap.missionBadgeText;
+      badgeEl.className = snap.missionBadgeClass;
+    }
+
+    // Elevator UGV
+    state.robotX = snap.robotX;
+    state.robotY = snap.robotY;
+    state.robotZ = snap.robotZ;
+    state.robotVy = snap.robotVy;
+    state.robotGrounded = snap.robotGrounded;
+    state.robotFallPitch = snap.robotFallPitch;
+    state.robotFallRoll = snap.robotFallRoll;
+    state.suspOffset = snap.suspOffset;
+    state.suspVel = snap.suspVel;
+    state.chassisPitch = snap.chassisPitch;
+    state.chassisRoll = snap.chassisRoll;
+    state.prevRobotSpeed = snap.prevRobotSpeed;
+    state.robotAccel = snap.robotAccel;
+    state.robotYawRate = snap.robotYawRate;
+    state.upperHeading = snap.upperHeading;
+    state.lowerHeading = snap.lowerHeading;
+    state.robotHeading = snap.robotHeading;
+    state.robotSpeed = snap.robotSpeed;
+    state.robotForwardSpeed = snap.robotForwardSpeed;
+    state.robotStrafeSpeed = snap.robotStrafeSpeed;
+    state.wasOnRamp = snap.wasOnRamp;
+    state.robotLocation = snap.robotLocation;
+    state.steerAngle = snap.steerAngle;
+    state.pivotState = snap.pivotState;
+    state.pivotPauseTimer = snap.pivotPauseTimer;
+    state.lowerTurnDir = snap.lowerTurnDir;
+    state.manualVel = snap.manualVel;
+    state.autoSpeed = snap.autoSpeed;
+    state.manualSteer = snap.manualSteer;
+    state.manualBoomTarget = snap.manualBoomTarget;
+    state.manualDropToGround = snap.manualDropToGround;
+    state.manualDropPos = clonePos(snap.manualDropPos);
+    state.boomExtend = snap.boomExtend;
+    state.chimneyDrop = snap.chimneyDrop;
+    state.pinchFrac = snap.pinchFrac;
+    state.rollerAngle = snap.rollerAngle;
+    state.rollerDir = snap.rollerDir;
+    state.rollerShiftOffset = snap.rollerShiftOffset;
+    state.activeSlotIndex = snap.activeSlotIndex;
+    state.chimneyActiveCube = snap.chimneyActiveCube;
+    state.chimneyPhaseProgress = snap.chimneyPhaseProgress;
+    state.dischargedCubePlaced = snap.dischargedCubePlaced;
+    state.lastDischarged = snap.lastDischarged;
+    state.deliveringBatch = snap.deliveringBatch;
+    state.chimneyStack = snap.chimneyStack.map(function (it) { return Object.assign({}, it); });
+    state.chimneyLiveText = snap.chimneyLiveText;
+    state.chimneyBadgeText = snap.chimneyBadgeText;
+    state.chimneyBadgeClass = snap.chimneyBadgeClass;
+    state.queue = snap.queue.slice();
+    state.activeMission = snap.activeMission;
+    state.activeCube = snap.activeCube;
+    state.phase = snap.phase;
+    state.phaseTimer = snap.phaseTimer;
+    state.waypoints = cloneWaypoints(snap.waypoints);
+    state.waypointIndex = snap.waypointIndex;
+    state.currentTargetBay = snap.currentTargetBay;
+    state.imu = Object.assign({}, snap.imu);
+    state.imuPitchHistory = snap.imuPitchHistory.slice();
+    state.colorSensorDetectedCount = snap.colorSensorDetectedCount;
+    state.colorSensorMatchedStation = snap.colorSensorMatchedStation;
+
+    // Robotic Arm UGV
+    var as = snap.arm;
+    arm.x = as.x;
+    arm.y = as.y;
+    arm.z = as.z;
+    arm.vy = as.vy;
+    arm.grounded = as.grounded;
+    arm.heading = as.heading;
+    arm.speed = as.speed;
+    arm.forwardSpeed = as.forwardSpeed;
+    arm.strafeSpeed = as.strafeSpeed;
+    arm.wasOnRamp = as.wasOnRamp;
+    arm.prevSpeed = as.prevSpeed;
+    arm.accel = as.accel;
+    arm.yawRate = as.yawRate;
+    arm.steerAngle = as.steerAngle;
+    arm.suspOffset = as.suspOffset;
+    arm.suspVel = as.suspVel;
+    arm.chassisPitch = as.chassisPitch;
+    arm.chassisRoll = as.chassisRoll;
+    arm.fallPitch = as.fallPitch;
+    arm.fallRoll = as.fallRoll;
+    arm.manualVel = as.manualVel;
+    arm.autoSpeed = as.autoSpeed;
+    arm.manualSteer = as.manualSteer;
+    arm.manualArmTarget = as.manualArmTarget;
+    arm.location = as.location;
+    arm.reachZ = as.reachZ;
+    arm.reachY = as.reachY;
+    arm.jawOpen = as.jawOpen;
+    arm.queue = as.queue.slice();
+    arm.phase = as.phase;
+    arm.phaseTimer = as.phaseTimer;
+    arm.phaseProgress = as.phaseProgress;
+    arm.waypoints = cloneWaypoints(as.waypoints);
+    arm.waypointIndex = as.waypointIndex;
+    arm.activeMission = as.activeMission;
+    arm.activeCube = as.activeCube;
+    arm.heldItem = as.heldItem ? Object.assign({}, as.heldItem) : null;
+    arm.targetBay = as.targetBay;
+    arm.manualDropToGround = as.manualDropToGround;
+    arm.manualDropPos = clonePos(as.manualDropPos);
+    arm.cubeReleased = as.cubeReleased;
+    arm.lastDelivered = as.lastDelivered;
+    arm.scenarioCityTarget = as.scenarioCityTarget;
+    arm.scenarioCityDelivered = as.scenarioCityDelivered;
+    arm.deliveredTotal = as.deliveredTotal;
+    arm.nextFallbackBay = as.nextFallbackBay;
+    arm.roadXray = as.roadXray;
+    arm.matchBeamTimer = as.matchBeamTimer;
+    arm.liveText = as.liveText;
+    arm.badgeText = as.badgeText;
+    arm.badgeClass = as.badgeClass;
+
+    // Race stopwatch & winner
+    state.race.active = snap.race.active;
+    state.race.elapsed = snap.race.elapsed;
+    state.race.elevatorDone = snap.race.elevatorDone;
+    state.race.elevatorTime = snap.race.elevatorTime;
+    state.race.armDone = snap.race.armDone;
+    state.race.armTime = snap.race.armTime;
+    state.race.winner = snap.race.winner;
+
+    // Restore cubes & exact Three.js parent group reparenting
+    var newPhysElev = [];
+    var newPhysArm = [];
+    snap.cubes.forEach(function (cs) {
+      var c = cs.cube;
+      if (!c || !c.group) return;
+      if (cs.parent && c.group.parent !== cs.parent) {
+        if (c.group.parent) c.group.parent.remove(c.group);
+        cs.parent.add(c.group);
+      } else if (!cs.parent && c.group.parent) {
+        c.group.parent.remove(c.group);
+      }
+      c.group.visible = cs.visible;
+      c.group.position.set(cs.px, cs.py, cs.pz);
+      c.group.rotation.set(cs.rx, cs.ry, cs.rz);
+      c.status = cs.status;
+      c.x = cs.x;
+      c.z = cs.z;
+      c.vy = cs.vy;
+      c.grounded = cs.grounded;
+      c.floorY = cs.floorY;
+      c.stationWorldX = cs.stationWorldX;
+      c.stationWorldZ = cs.stationWorldZ;
+      if (c.ringMat) {
+        c.ringMat.opacity = cs.ringOpacity;
+        c.ringMat.color.setHex(cs.ringColor);
+      }
+      if (cs.inPhysElev) newPhysElev.push(c);
+      if (cs.inPhysArm) newPhysArm.push(c);
+    });
+    state.physCubes = newPhysElev;
+    arm.physCubes = newPhysArm;
+
+    // Restore stations & signboards
+    snap.stations.forEach(restoreStationSnap);
+    snap.p2Stations.forEach(restoreStationSnap);
+
+    // Clear stale route ribbons / chip match beams if inactive at target moment
+    if (state.matchBeamTimer <= 0) clearChipMatchBeam();
+    if (arm.matchBeamTimer <= 0) armClearChipMatchBeam();
+    if (state.phase === 'IDLE') clearQrRouteRibbon();
+    if (arm.phase === 'IDLE') armClearQrRouteRibbon();
+
+    // Apply 3D transforms for both robots immediately
+    if (state.robotGroup) {
+      state.robotGroup.position.set(state.robotX, state.robotY, state.robotZ);
+      state.robotGroup.rotation.set(state.robotFallPitch, 0, state.robotFallRoll);
+    }
+    if (state.lowerModuleGroup) {
+      state.lowerModuleGroup.rotation.order = 'YXZ';
+      state.lowerModuleGroup.rotation.set(state.chassisPitch, state.lowerHeading, state.chassisRoll);
+    }
+    if (state.upperModuleGroup) {
+      state.upperModuleGroup.position.y = state.suspOffset;
+      state.upperModuleGroup.rotation.order = 'YXZ';
+      state.upperModuleGroup.rotation.set(state.chassisPitch, state.upperHeading, state.chassisRoll);
+    }
+    if (arm.group && arm.bodyGroup) {
+      arm.group.position.set(arm.x, arm.y, arm.z);
+      arm.group.rotation.set(arm.fallPitch, 0, arm.fallRoll);
+      arm.bodyGroup.position.y = arm.suspOffset;
+      arm.bodyGroup.rotation.order = 'YXZ';
+      arm.bodyGroup.rotation.set(arm.chassisPitch, arm.heading, arm.chassisRoll);
+      applyArmIK();
+    }
+
+    var t = snap.simTime;
+    setMoodLighting(snap.platformLightMode);
+    armSetMoodLighting(as.platformLightMode);
+    updateTurntableVisuals();
+    updateChimneyAndWheels(0, t);
+    updateElevatorColorSensors(t);
+    updateDeliveredHud();
+    updateChimneyDom();
+    updateRaceDom(true);
+    updateSensorDashboard(true);
+    renderLiveSensorCanvases(t);
+    renderChimneyCutaway(t);
+    updateTimeControlDom(true);
+  }
+
+  function recordTimeSnapshotNow() {
+    var tc = state.timeCtrl;
+    if (!state.ready) return;
+    if (tc.cursor >= 0 && tc.cursor < tc.history.length - 1) {
+      tc.history.length = tc.cursor + 1;
+    }
+    tc.history.push(captureTimeSnapshot());
+    if (tc.history.length > tc.maxFrames) {
+      tc.history.shift();
+    }
+    tc.cursor = tc.history.length - 1;
+    tc.cursorFloat = tc.cursor;
+  }
+
+  function resetTimeHistory() {
+    var tc = state.timeCtrl;
+    tc.history = [];
+    tc.simTime = 0;
+    tc.recordAccum = 0;
+    tc.paused = false;
+    tc.rewinding = false;
+    tc.cursor = -1;
+    tc.cursorFloat = 0;
+    if (state.ready) {
+      recordTimeSnapshotNow();
+    }
+    updateTimeControlDom(true);
+  }
+
+  function setTimePaused(paused) {
+    var tc = state.timeCtrl;
+    var nextPaused = Boolean(paused);
+    tc.rewinding = false;
+    if (!nextPaused && tc.cursor >= 0 && tc.cursor < tc.history.length - 1) {
+      tc.history.length = tc.cursor + 1;
+      tc.cursorFloat = tc.cursor;
+    }
+    tc.paused = nextPaused;
+    if (state.clock) state.clock.getDelta();
+    updateTimeControlDom(true);
+  }
+
+  function toggleTimePause() {
+    if (state.timeCtrl.rewinding) {
+      setTimePaused(true);
+    } else {
+      setTimePaused(!state.timeCtrl.paused);
+    }
+  }
+
+  function setTimeRewinding(rewinding) {
+    var tc = state.timeCtrl;
+    if (rewinding) {
+      if (tc.history.length <= 1 || tc.cursor <= 0) {
+        tc.rewinding = false;
+        tc.paused = true;
+      } else {
+        tc.rewinding = true;
+        tc.paused = true;
+        tc.cursorFloat = tc.cursor;
+      }
+    } else {
+      tc.rewinding = false;
+      // Stay paused on the scrubbed frame so user can inspect or press Devam Et
+      tc.paused = true;
+    }
+    if (state.clock) state.clock.getDelta();
+    updateTimeControlDom(true);
+  }
+
+  function stepTimeBySeconds(deltaSec) {
+    var tc = state.timeCtrl;
+    if (tc.history.length === 0) return;
+    var deltaFrames = Math.round(deltaSec / tc.sampleInterval);
+    tc.rewinding = false;
+    tc.paused = true;
+    var target = Math.max(0, Math.min(tc.history.length - 1, tc.cursor + deltaFrames));
+    restoreTimeSnapshot(target);
+  }
+
+  function scrubToFrame(index) {
+    var tc = state.timeCtrl;
+    if (tc.history.length === 0) return;
+    tc.rewinding = false;
+    tc.paused = true;
+    restoreTimeSnapshot(Number(index) || 0);
+  }
+
+  function updateTimeControlDom(force) {
+    var tc = state.timeCtrl;
+    var now = performance.now ? performance.now() : Date.now();
+    if (!force && now - tc.lastDomUpdate < 100) return;
+    tc.lastDomUpdate = now;
+
+    var btnPause = el('btn-time-pause');
+    var btnRewind = el('btn-time-rewind');
+    var btnBack = el('btn-time-step-back');
+    var btnFwd = el('btn-time-step-fwd');
+    var pill = el('time-mode-pill');
+    var slider = el('time-scrub-slider');
+    var readout = el('time-scrub-readout');
+
+    var totalFrames = tc.history.length;
+    var maxIdx = Math.max(0, totalFrames - 1);
+    var curIdx = Math.max(0, Math.min(maxIdx, tc.cursor >= 0 ? tc.cursor : maxIdx));
+    var curTime = tc.history[curIdx] ? tc.history[curIdx].simTime : tc.simTime;
+    var totalTime = tc.history[maxIdx] ? tc.history[maxIdx].simTime : tc.simTime;
+
+    if (btnPause) {
+      btnPause.classList.toggle('paused', tc.paused && !tc.rewinding);
+      btnPause.textContent = tc.paused ? '▶ Devam Et' : '⏸ Duraklat';
+    }
+    if (btnRewind) {
+      btnRewind.classList.toggle('rewinding', tc.rewinding);
+      btnRewind.textContent = tc.rewinding ? '⏹ Sarmayı Durdur' : '⏪ Geri Sar';
+      btnRewind.disabled = !tc.rewinding && (totalFrames <= 1 || curIdx <= 0);
+    }
+    if (btnBack) btnBack.disabled = totalFrames <= 1 || curIdx <= 0;
+    if (btnFwd) btnFwd.disabled = totalFrames <= 1 || curIdx >= maxIdx;
+
+    if (pill) {
+      if (tc.rewinding) {
+        pill.textContent = '⏪ GERİ SARILIYOR';
+        pill.className = 'time-mode-pill rewinding';
+      } else if (tc.paused) {
+        pill.textContent = '⏸ DURAKLATILDI';
+        pill.className = 'time-mode-pill paused';
+      } else {
+        pill.textContent = '● CANLI';
+        pill.className = 'time-mode-pill live';
+      }
+    }
+
+    if (slider) {
+      slider.max = String(maxIdx);
+      slider.value = String(curIdx);
+      slider.classList.toggle('paused', tc.paused && !tc.rewinding);
+      slider.classList.toggle('rewinding', tc.rewinding);
+    }
+    if (readout) {
+      readout.textContent = formatTimeSec(curTime) + ' / ' + formatTimeSec(totalTime) + ' sn';
+    }
+  }
+
   function animate() {
     if (state.renderPaused) {
       state.rafId = null;
@@ -8416,6 +9049,31 @@
     state.rafId = window.requestAnimationFrame(animate);
     var dt = Math.min(state.clock.getDelta(), 0.05);
     var elapsed = state.clock.elapsedTime;
+
+    // Time Control: Rewind / Pause (RTS camera stays 100% responsive!)
+    if (state.timeCtrl.rewinding) {
+      var stepF = (dt * state.speedMultiplier) / state.timeCtrl.sampleInterval;
+      state.timeCtrl.cursorFloat = Math.max(0, state.timeCtrl.cursorFloat - stepF);
+      var targetIdx = Math.round(state.timeCtrl.cursorFloat);
+      if (targetIdx !== state.timeCtrl.cursor) {
+        restoreTimeSnapshot(targetIdx);
+      }
+      if (state.timeCtrl.cursorFloat <= 0) {
+        state.timeCtrl.rewinding = false;
+        state.timeCtrl.paused = true;
+        updateTimeControlDom(true);
+      } else {
+        updateTimeControlDom(false);
+      }
+      updateCamera(dt);
+      state.renderer.render(state.scene, state.camera);
+      return;
+    }
+    if (state.timeCtrl.paused) {
+      updateCamera(dt);
+      state.renderer.render(state.scene, state.camera);
+      return;
+    }
 
     updateMissionState(dt, elapsed);
     updateArmMissionState(dt, elapsed);
@@ -8589,6 +9247,16 @@
     updateSensorDashboard(false);
     renderLiveSensorCanvases(elapsed);
     renderChimneyCutaway(elapsed);
+
+    // Record 20 Hz simulation snapshot for rewind / timeline scrubbing
+    state.timeCtrl.simTime += dt * state.speedMultiplier;
+    state.timeCtrl.recordAccum += dt * state.speedMultiplier;
+    if (state.timeCtrl.history.length === 0 || state.timeCtrl.recordAccum >= state.timeCtrl.sampleInterval) {
+      state.timeCtrl.recordAccum = 0;
+      recordTimeSnapshotNow();
+    }
+    updateTimeControlDom(false);
+
     updateCamera(dt);
     updateTelemetry(false);
 
@@ -8758,6 +9426,22 @@
       el('btn-robot-speed').textContent = 'Hız: ' + state.speedMultiplier + 'x';
     });
 
+    // Time Control Bar bindings (Pause / Rewind / Step / Scrub Slider)
+    var btnTimePause = el('btn-time-pause');
+    var btnTimeRewind = el('btn-time-rewind');
+    var btnTimeBack = el('btn-time-step-back');
+    var btnTimeFwd = el('btn-time-step-fwd');
+    var timeSlider = el('time-scrub-slider');
+    if (btnTimePause) btnTimePause.addEventListener('click', toggleTimePause);
+    if (btnTimeRewind) btnTimeRewind.addEventListener('click', function () { setTimeRewinding(!state.timeCtrl.rewinding); });
+    if (btnTimeBack) btnTimeBack.addEventListener('click', function () { stepTimeBySeconds(-3); });
+    if (btnTimeFwd) btnTimeFwd.addEventListener('click', function () { stepTimeBySeconds(3); });
+    if (timeSlider) {
+      timeSlider.addEventListener('input', function () {
+        scrubToFrame(timeSlider.value);
+      });
+    }
+
     var btnDispatch = el('btn-dispatch-chimney');
     if (btnDispatch) {
       btnDispatch.addEventListener('click', function () {
@@ -8841,6 +9525,18 @@
           ev.preventDefault();
         }
         state.keys[ev.code] = true;
+      }
+      if (!ev.repeat) {
+        if (ev.code === 'KeyP') {
+          toggleTimePause();
+          return;
+        } else if (ev.code === 'KeyZ') {
+          stepTimeBySeconds(-3);
+          return;
+        } else if (ev.code === 'KeyX') {
+          setTimeRewinding(!state.timeCtrl.rewinding);
+          return;
+        }
       }
       if (state.controlMode === 'manual' && !ev.repeat) {
         if (ev.code === 'Enter') {
@@ -8958,6 +9654,7 @@
     updateRaceDom(true);
     updateSensorDashboard(true);
     updateTelemetry(true);
+    resetTimeHistory();
     state.renderPaused = false;
     if (!state.visibilityBound) {
       state.visibilityBound = true;
@@ -8994,6 +9691,20 @@
     startSimultaneousRace: startSimultaneousRace,
     stopSimultaneousRace: stopSimultaneousRace,
     isRaceActive: function () { return Boolean(state.race.active); },
-    getControlMode: function () { return state.controlMode; }
+    getControlMode: function () { return state.controlMode; },
+    setTimePaused: setTimePaused,
+    toggleTimePause: toggleTimePause,
+    setTimeRewinding: setTimeRewinding,
+    stepTimeBySeconds: stepTimeBySeconds,
+    getTimeControlState: function () {
+      var tc = state.timeCtrl;
+      return {
+        paused: tc.paused,
+        rewinding: tc.rewinding,
+        cursor: tc.cursor,
+        totalFrames: tc.history.length,
+        simTime: tc.simTime
+      };
+    }
   };
 })(window);
