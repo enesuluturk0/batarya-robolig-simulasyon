@@ -175,7 +175,37 @@
           </div>
 
           <div class="chimney-canvas-wrap">
-            <canvas id="chimney-canvas" width="340" height="450" aria-label="Çift DC motorlu sıkıştırmalı asansör ve en alt kat ön duvar RFID okuyucu LIFO simülasyonu"></canvas>
+            <canvas id="chimney-canvas" width="340" height="275" aria-label="Çift DC motorlu sıkıştırmalı asansör ve en alt kat ön duvar RFID okuyucu LIFO simülasyonu"></canvas>
+          </div>
+
+          <div id="wheel-torque-card" class="wheel-torque-card" aria-label="Asansörlü Araç Ön ve Arka Tekerlek Tork Dağılımı">
+            <div class="wt-head">
+              <span class="wt-title">⚙️ Tekerlek Tork Dağılımı</span>
+              <span id="wt-mode-pill" class="wt-pill flat">DÜZ YOL · 50/50</span>
+            </div>
+            <div class="wt-body">
+              <canvas id="wheel-torque-canvas" width="112" height="126" aria-label="Üstten 4 tekerlek tork dağılım görseli"></canvas>
+              <div class="wt-data">
+                <div class="wt-meter">
+                  <div class="wt-meter-row"><span>Ön Tekerler</span><strong id="wt-front-val" class="mono">%50</strong></div>
+                  <div class="wt-bar-track"><div id="wt-front-bar" class="wt-bar-fill front" style="width:50%"></div></div>
+                </div>
+                <div class="wt-meter">
+                  <div class="wt-meter-row"><span>Arka Tekerler</span><strong id="wt-rear-val" class="mono">%50</strong></div>
+                  <div class="wt-bar-track"><div id="wt-rear-bar" class="wt-bar-fill rear" style="width:50%"></div></div>
+                </div>
+                <table class="wt-table mono" aria-label="Rampa Tork Tablosu">
+                  <thead>
+                    <tr><th>Durum</th><th>Ön</th><th>Arka</th></tr>
+                  </thead>
+                  <tbody>
+                    <tr id="wt-row-flat" class="active-flat"><td>Düz Yol</td><td>%50</td><td>%50</td></tr>
+                    <tr id="wt-row-climb"><td>Rampa Çıkış ▲</td><td>%70</td><td>%30</td></tr>
+                    <tr id="wt-row-descent"><td>Rampa İniş ▼</td><td>%30</td><td>%70</td></tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
           </div>
 
           <div id="chimney-live-action" class="chimney-live-action">Üniversite Sahası hazır. Küp dıştan RFID ile okunur, sabit makaralı asansörle yukarı çekilir, IMU rampada dengeler ve 4× renk sensörü mavi kareyi algılayıp bırakır.</div>
