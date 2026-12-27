@@ -1033,6 +1033,8 @@
     imuCanvas: null,
     imuCtx: null,
     imuPitchHistory: [],
+    wheelTorqueCanvas: null,
+    wheelTorqueCtx: null,
     colorSensorCanvas: null,
     colorSensorCtx: null,
     versusDeadlockTimer: 0,
@@ -1182,6 +1184,7 @@
       onRamp: false,
       frontTorquePct: 50,
       rearTorquePct: 50,
+      rampMode: 'flat',
       speedFactor: 1.0,
       elevatorClearanceBoost: 0,
       statusText: 'DÜZ ZEMİN · STABİL'
@@ -1862,7 +1865,7 @@
     var ctx = state.chimneyCtx;
     var dpr = Math.min(window.devicePixelRatio || 1, 2);
     var logicalW = 340;
-    var logicalH = 450;
+    var logicalH = 275;
     if (canvas.width !== Math.round(logicalW * dpr) || canvas.height !== Math.round(logicalH * dpr)) {
       canvas.width = Math.round(logicalW * dpr);
       canvas.height = Math.round(logicalH * dpr);
@@ -1872,7 +1875,14 @@
     ctx.scale(dpr, dpr);
 
     if (state.activeRobot === 'arm') {
-      renderArmCutaway(ctx, logicalW, logicalH, elapsed);
+      ctx.fillStyle = '#060d18';
+      ctx.fillRect(0, 0, logicalW, logicalH);
+      var scA = logicalH / 450;
+      ctx.save();
+      ctx.translate((logicalW - 340 * scA) / 2, 0);
+      ctx.scale(scA, scA);
+      renderArmCutaway(ctx, 340, 450, elapsed);
+      ctx.restore();
       ctx.restore();
       return;
     }
@@ -1897,43 +1907,41 @@
       ctx.stroke();
     }
 
-    // Top title strip
+    // Compact top title strip (0..22)
     ctx.fillStyle = 'rgba(15, 23, 42, 0.94)';
-    ctx.fillRect(0, 0, logicalW, 28);
+    ctx.fillRect(0, 0, logicalW, 22);
     ctx.strokeStyle = 'rgba(248, 113, 113, 0.35)';
     ctx.beginPath();
-    ctx.moveTo(0, 28);
-    ctx.lineTo(logicalW, 28);
+    ctx.moveTo(0, 22);
+    ctx.lineTo(logicalW, 22);
     ctx.stroke();
 
     ctx.fillStyle = '#fca5a5';
-    ctx.font = 'bold 9.2px Consolas, monospace';
+    ctx.font = 'bold 8.4px Consolas, monospace';
     ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
-    ctx.fillText('SABİT MAKARA ASANSÖR · ÜNİ. SAHASI', 10, 14);
+    ctx.fillText('SABİT MAKARA ASANSÖR · 5 KAT', 10, 11);
     ctx.fillStyle = '#86efac';
     ctx.textAlign = 'right';
-    ctx.fillText('IMU+4×RGB', logicalW - 10, 14);
+    ctx.fillText('IMU+4×RGB', logicalW - 10, 11);
 
-    // ===== DUAL-DC-MOTOR OPPOSING FRICTION-ROLLER PINCH ELEVATOR CUTAWAY =====
-    var floorY = 374;
+    // ===== COMPACT DUAL-DC-MOTOR OPPOSING FRICTION-ROLLER ELEVATOR CUTAWAY =====
+    var floorY = 232;
     var activeLiftPhase = (state.phase === 'BOOM_EXTEND_SEAT' || state.phase === 'BOOM_RETRACT' ||
       state.phase === 'CHIMNEY_REJECT' || state.phase === 'CHIMNEY_DISCHARGE');
-    var liftOffsetPx = activeLiftPhase ? Math.round((1 - clamp(state.chimneyDrop || 0, 0, 1)) * 22) : 0;
+    var liftOffsetPx = activeLiftPhase ? Math.round((1 - clamp(state.chimneyDrop || 0, 0, 1)) * 12) : 0;
 
-    var centerX = 124;
-    var shaftW = 92;
-    var shaftX = centerX - shaftW / 2;   // 78
-    var shaftTopY = 54 - Math.round(liftOffsetPx * 0.45);
+    var centerX = 122;
+    var shaftW = 86;
+    var shaftX = centerX - shaftW / 2;   // 79
+    var shaftTopY = 40 - Math.round(liftOffsetPx * 0.4);
     var bottomOpenY = floorY - liftOffsetPx;
     var shaftH = bottomOpenY - shaftTopY;
-    var slotStepPx = 46;
-    var cubeW = 66;
-    var cubeH = 44;                      // near face-to-face vertical stacking (44px inside 46px step!)
+    var slotStepPx = 28;
+    var cubeW = 62;
+    var cubeH = 26;
     var slotBaseY = bottomOpenY - slotStepPx;
-    var pinch = 1;
-    var rollerR = 9;
-    var wallGapPx = 0; // permanently clamped to exact cube edges (±cubeW / 2)
+    var rollerR = 5.8;
     var leftRollerX = (centerX - cubeW / 2) - rollerR;
     var rightRollerX = (centerX + cubeW / 2) + rollerR;
     var motorLedCol = state.rollerDir > 0 ? '#4ade80' : (state.rollerDir < 0 ? '#f59e0b' : '#38bdf8');
@@ -1960,102 +1968,101 @@
       ctx.lineTo(shaftX + shaftW - 4, ky);
       ctx.stroke();
       ctx.fillStyle = 'rgba(148, 163, 184, 0.45)';
-      ctx.font = 'bold 6.5px Consolas, monospace';
+      ctx.font = 'bold 5.8px Consolas, monospace';
       ctx.textAlign = 'left';
-      ctx.fillText('K' + kt, shaftX + 4, ky + 7);
+      ctx.fillText('K' + kt, shaftX + 3, ky + 6);
     }
     ctx.setLineDash([]);
 
     // Fixed ground floor datum line
     ctx.strokeStyle = 'rgba(56, 189, 248, 0.50)';
-    ctx.lineWidth = 1.6;
-    ctx.setLineDash([5, 4]);
+    ctx.lineWidth = 1.4;
+    ctx.setLineDash([4, 3]);
     ctx.beginPath();
-    ctx.moveTo(32, floorY + 1);
-    ctx.lineTo(222, floorY + 1);
+    ctx.moveTo(28, floorY + 1);
+    ctx.lineTo(212, floorY + 1);
     ctx.stroke();
     ctx.setLineDash([]);
 
     // 2. Crimson/red top DC motor gearhead cap with integrated left/right status LEDs
     ctx.fillStyle = '#991b1b';
-    createRoundedRect(ctx, shaftX - 18, shaftTopY - 16, shaftW + 36, 18, 4);
+    createRoundedRect(ctx, shaftX - 15, shaftTopY - 12, shaftW + 30, 13, 3.5);
     ctx.fill();
     ctx.strokeStyle = '#ef4444';
-    ctx.lineWidth = 1.2;
-    createRoundedRect(ctx, shaftX - 18, shaftTopY - 16, shaftW + 36, 18, 4);
+    ctx.lineWidth = 1.1;
+    createRoundedRect(ctx, shaftX - 15, shaftTopY - 12, shaftW + 30, 13, 3.5);
     ctx.stroke();
-    // Flush motor status LEDs inside the top header (no protruding middle side boxes!)
     ctx.fillStyle = motorLedCol;
     ctx.beginPath();
-    ctx.arc(shaftX - 6, shaftTopY - 7, 3.0, 0, Math.PI * 2);
-    ctx.arc(shaftX + shaftW + 6, shaftTopY - 7, 3.0, 0, Math.PI * 2);
+    ctx.arc(shaftX - 5, shaftTopY - 5.5, 2.5, 0, Math.PI * 2);
+    ctx.arc(shaftX + shaftW + 5, shaftTopY - 5.5, 2.5, 0, Math.PI * 2);
     ctx.fill();
     ctx.fillStyle = '#fee2e2';
-    ctx.font = 'bold 7.2px Consolas, monospace';
+    ctx.font = 'bold 6.2px Consolas, monospace';
     ctx.textAlign = 'center';
-    ctx.fillText('DC MOTOR BAŞLIĞI', centerX, shaftTopY - 7);
+    ctx.fillText('DC MOTOR BAŞLIĞI', centerX, shaftTopY - 5.5);
 
-    // Articulated drag-chain cable track routed from top socket down into robot chassis terminal
+    // Compact articulated drag-chain cable track routed to chassis terminal
     ctx.strokeStyle = '#334155';
-    ctx.lineWidth = 5;
+    ctx.lineWidth = 4;
     ctx.beginPath();
-    ctx.moveTo(centerX - 18, shaftTopY - 16);
-    ctx.bezierCurveTo(centerX - 48, shaftTopY - 34, 34, shaftTopY + 34, 40, shaftTopY + 118);
+    ctx.moveTo(centerX - 16, shaftTopY - 12);
+    ctx.bezierCurveTo(centerX - 42, shaftTopY - 24, 34, shaftTopY + 18, 40, shaftTopY + 70);
     ctx.stroke();
     ctx.fillStyle = '#1e293b';
-    ctx.fillRect(30, shaftTopY + 116, 20, 14);
+    ctx.fillRect(29, shaftTopY + 68, 22, 12);
     ctx.strokeStyle = '#38bdf8';
     ctx.lineWidth = 1;
-    ctx.strokeRect(30, shaftTopY + 116, 20, 14);
+    ctx.strokeRect(29, shaftTopY + 68, 22, 12);
     ctx.fillStyle = '#7dd3fc';
-    ctx.font = 'bold 5.5px Consolas, monospace';
+    ctx.font = 'bold 5.2px Consolas, monospace';
     ctx.textAlign = 'center';
-    ctx.fillText('ŞASE', 40, shaftTopY + 123);
+    ctx.fillText('ŞASE', 40, shaftTopY + 74);
 
-    // 3. Outer matte black/charcoal side frames (LEFT + RIGHT; BOTTOM 100% OPEN, middle sides clean!)
+    // 3. Outer matte black/charcoal side frames (BOTTOM 100% OPEN)
     ctx.fillStyle = '#1e293b';
-    ctx.fillRect(shaftX - 8, shaftTopY, 8, shaftH);
-    ctx.fillRect(shaftX + shaftW, shaftTopY, 8, shaftH);
+    ctx.fillRect(shaftX - 7, shaftTopY, 7, shaftH);
+    ctx.fillRect(shaftX + shaftW, shaftTopY, 7, shaftH);
     ctx.strokeStyle = '#475569';
     ctx.lineWidth = 1;
-    ctx.strokeRect(shaftX - 8, shaftTopY, 8, shaftH);
-    ctx.strokeRect(shaftX + shaftW, shaftTopY, 8, shaftH);
+    ctx.strokeRect(shaftX - 7, shaftTopY, 7, shaftH);
+    ctx.strokeRect(shaftX + shaftW, shaftTopY, 7, shaftH);
 
     // Amber safety markers at open bottom intake edges
     ctx.fillStyle = '#f59e0b';
-    ctx.fillRect(shaftX - 8, bottomOpenY - 6, 8, 6);
-    ctx.fillRect(shaftX + shaftW, bottomOpenY - 6, 8, 6);
+    ctx.fillRect(shaftX - 7, bottomOpenY - 5, 7, 5);
+    ctx.fillRect(shaftX + shaftW, bottomOpenY - 5, 7, 5);
 
     var motorY = shaftTopY + shaftH * 0.44;
 
-    // Helper: draw box/cube inside 2D cutaway
+    // Helper: draw compact box/cube inside 2D cutaway
     function drawCutawayCube(cx, bottomY, label, accent, subText, glowGreen) {
       var x0 = cx - cubeW / 2;
       var y0 = bottomY - cubeH;
       ctx.save();
       if (glowGreen) {
         ctx.shadowColor = '#22c55e';
-        ctx.shadowBlur = 9;
+        ctx.shadowBlur = 7;
       }
       ctx.fillStyle = accent === '#ef4444' ? '#450a0a' : (glowGreen ? '#14532d' : '#1e3a5f');
-      createRoundedRect(ctx, x0, y0, cubeW, cubeH, 3.5);
+      createRoundedRect(ctx, x0, y0, cubeW, cubeH, 3);
       ctx.fill();
       ctx.restore();
       ctx.strokeStyle = accent;
-      ctx.lineWidth = glowGreen ? 2.1 : 1.3;
-      createRoundedRect(ctx, x0, y0, cubeW, cubeH, 3.5);
+      ctx.lineWidth = glowGreen ? 1.8 : 1.1;
+      createRoundedRect(ctx, x0, y0, cubeW, cubeH, 3);
       ctx.stroke();
 
       // Golden RFID chip strip on top of cube
       ctx.fillStyle = '#fbbf24';
-      ctx.fillRect(x0 + 13, y0 + 2, cubeW - 26, 3.5);
+      ctx.fillRect(x0 + 13, y0 + 1.5, cubeW - 26, 2.8);
       ctx.fillStyle = '#f8fafc';
-      ctx.font = 'bold 9px "Segoe UI", sans-serif';
+      ctx.font = 'bold 7.8px "Segoe UI", sans-serif';
       ctx.textAlign = 'center';
-      ctx.fillText(String(label || '?').slice(0, 11), cx, y0 + 19);
+      ctx.fillText(String(label || '?').slice(0, 11), cx, y0 + 11.5);
       ctx.fillStyle = accent === '#ef4444' ? '#fca5a5' : '#a5f3fc';
-      ctx.font = 'bold 7.2px Consolas, monospace';
-      ctx.fillText(String(subText || '').slice(0, 12), cx, y0 + 32);
+      ctx.font = 'bold 6.0px Consolas, monospace';
+      ctx.fillText(String(subText || '').slice(0, 12), cx, y0 + 20.5);
     }
 
     // 5. Draw 5 face-to-face stacked cubes (index 0 = TOP KAT N, last = BOTTOM KAT 1)
@@ -2077,18 +2084,18 @@
       );
     }
 
-    // 4× Bottom-Corner RGB Color Sensors (TCS34725) shown at base corners of 2D cutaway
+    // 4× Bottom-Corner RGB Color Sensors (TCS34725) shown at base corners
     var csDet = state.colorSensorDetectedCount || 0;
     var csGlow = csDet === 4 ? '#22c55e' : (csDet > 0 ? '#38bdf8' : '#64748b');
     [shaftX + 2, shaftX + 18, shaftX + shaftW - 22, shaftX + shaftW - 6].forEach(function (sx, idx) {
       ctx.fillStyle = csDet > idx ? (csDet === 4 ? '#22c55e' : '#38bdf8') : '#0b4f8c';
-      ctx.fillRect(sx - 4, bottomOpenY - 4, 8, 5);
+      ctx.fillRect(sx - 3.5, bottomOpenY - 3, 7, 4);
       ctx.fillStyle = csDet === 4 ? 'rgba(34, 197, 94, 0.34)' : (csDet > idx ? 'rgba(56, 189, 248, 0.30)' : 'rgba(148, 163, 184, 0.14)');
       ctx.beginPath();
-      ctx.moveTo(sx - 3, bottomOpenY + 1);
-      ctx.lineTo(sx - 8, bottomOpenY + 18);
-      ctx.lineTo(sx + 8, bottomOpenY + 18);
-      ctx.lineTo(sx + 3, bottomOpenY + 1);
+      ctx.moveTo(sx - 2.5, bottomOpenY + 1);
+      ctx.lineTo(sx - 6, bottomOpenY + 10);
+      ctx.lineTo(sx + 6, bottomOpenY + 10);
+      ctx.lineTo(sx + 2.5, bottomOpenY + 1);
       ctx.closePath();
       ctx.fill();
     });
@@ -2100,11 +2107,11 @@
       drawCutawayCube(extX2D, floorY, isRejExt ? 'BOŞ' : '?', isRejExt ? '#ef4444' : '#22d3ee', isRejExt ? 'İÇERİ ALINMADI' : 'DIŞTAN OKU', false);
       if (!isRejExt) {
         ctx.strokeStyle = 'rgba(34, 211, 238, ' + (0.45 + 0.45 * Math.sin(elapsed * 14)).toFixed(2) + ')';
-        ctx.lineWidth = 1.6;
+        ctx.lineWidth = 1.4;
         ctx.setLineDash([3, 3]);
         ctx.beginPath();
         ctx.moveTo(shaftX, slotBaseY - cubeH / 2);
-        ctx.lineTo(extX2D + 22, floorY - cubeH / 2);
+        ctx.lineTo(extX2D + 20, floorY - cubeH / 2);
         ctx.stroke();
         ctx.setLineDash([]);
       }
@@ -2114,9 +2121,9 @@
       var pU = clamp(state.chimneyPhaseProgress || 0, 0, 1);
       var easedPush = pU * pU * (3 - 2 * pU);
       var liftY2D = lerp(floorY, slotBaseY, easedPush);
-      drawCutawayCube(centerX, liftY2D, '?', '#38bdf8', 'YUKARI ÇEKİLİYOR ↑', false);
+      drawCutawayCube(centerX, liftY2D, '?', '#38bdf8', 'YUKARI ↑', false);
     } else if (state.phase === 'CHIMNEY_SCANNING') {
-      drawCutawayCube(centerX, slotBaseY, '?', '#22d3ee', 'ÖN RFID OKUYOR', false);
+      drawCutawayCube(centerX, slotBaseY, '?', '#22d3ee', 'ÖN RFID', false);
     } else if (state.phase === 'CHIMNEY_REJECT') {
       var rejY = floorY;
       var rejLbl = 'YERDE SABİT';
@@ -2124,7 +2131,7 @@
         var trj2D = state.chimneyPhaseProgress / 0.52;
         var easedRj2D = trj2D * trj2D * (3 - 2 * trj2D);
         rejY = lerp(slotBaseY, floorY, easedRj2D);
-        rejLbl = 'GERİ İNDİRME ↓';
+        rejLbl = 'GERİ ↓';
       } else if (state.chimneyPhaseProgress < 0.64) {
         rejLbl = 'BIRAKILDI';
       }
@@ -2134,26 +2141,25 @@
       var tOut2D = (state.chimneyPhaseProgress - 0.40) / 0.34;
       var easedOut2D = tOut2D * tOut2D * (3 - 2 * tOut2D);
       var disY2D = lerp(slotBaseY, floorY - 2, easedOut2D);
-      drawCutawayCube(centerX, disY2D, disCity, '#4ade80', 'TESLİM İNİŞİ ↓', true);
+      drawCutawayCube(centerX, disY2D, disCity, '#4ade80', 'TESLİM ↓', true);
     } else if (state.phase === 'IDLE' && stackLen === 0) {
       ctx.strokeStyle = 'rgba(56, 189, 248, 0.35)';
-      ctx.setLineDash([4, 3]);
-      ctx.strokeRect(centerX - 30, floorY - 38, 60, 36);
+      ctx.setLineDash([3, 3]);
+      ctx.strokeRect(centerX - 28, floorY - 24, 56, 23);
       ctx.setLineDash([]);
       ctx.fillStyle = 'rgba(125, 211, 252, 0.60)';
-      ctx.font = 'bold 7.2px Consolas, monospace';
+      ctx.font = 'bold 6.2px Consolas, monospace';
       ctx.textAlign = 'center';
-      ctx.fillText('BOŞ GİRİŞ', centerX, floorY - 20);
+      ctx.fillText('BOŞ GİRİŞ', centerX, floorY - 12);
     }
 
     // 6. Draw 6 opposing pairs of cream/white rubber rollers + silver X-linkage scissor brackets
     var stageYs = [];
     for (var ri = 0; ri < ROLLER_STAGE_COUNT; ri++) {
-      var ry = bottomOpenY - 22 - ri * 46;
+      var ry = bottomOpenY - 14 - ri * 28;
       stageYs.push(ry);
-      // Beige/tan rocker arm backing behind roller pair
       ctx.strokeStyle = '#d6c39c';
-      ctx.lineWidth = 3;
+      ctx.lineWidth = 2.2;
       ctx.beginPath();
       ctx.moveTo(leftRollerX - rollerR, ry);
       ctx.lineTo(leftRollerX, ry);
@@ -2161,124 +2167,115 @@
       ctx.lineTo(rightRollerX + rollerR, ry);
       ctx.stroke();
 
-      // Left roller CW (-angle) lifts inner +X face UP on Y-down canvas; right roller CCW (+angle) lifts inner -X face UP!
       drawRollerWheel(ctx, leftRollerX, ry, rollerR, -state.rollerAngle, '#f3ebd3', '#9c8b68');
       drawRollerWheel(ctx, rightRollerX, ry, rollerR, state.rollerAngle, '#f3ebd3', '#9c8b68');
     }
 
-    // Silver X-linkage scissor bars connecting adjacent roller pairs on both walls
+    // Silver X-linkage scissor bars connecting adjacent roller pairs
     ctx.strokeStyle = '#cbd5e1';
-    ctx.lineWidth = 1.6;
+    ctx.lineWidth = 1.2;
     for (var si = 0; si < stageYs.length - 1; si += 2) {
       var yA = stageYs[si];
       var yB = stageYs[si + 1];
-      // Left wall X-linkage
       ctx.beginPath();
-      ctx.moveTo(leftRollerX - 10, yA);
-      ctx.lineTo(leftRollerX - 2, yB);
-      ctx.moveTo(leftRollerX - 2, yA);
-      ctx.lineTo(leftRollerX - 10, yB);
-      ctx.stroke();
-      // Right wall X-linkage
-      ctx.beginPath();
-      ctx.moveTo(rightRollerX + 2, yA);
-      ctx.lineTo(rightRollerX + 10, yB);
-      ctx.moveTo(rightRollerX + 10, yA);
-      ctx.lineTo(rightRollerX + 2, yB);
+      ctx.moveTo(leftRollerX - 7, yA);
+      ctx.lineTo(leftRollerX - 1, yB);
+      ctx.moveTo(leftRollerX - 1, yA);
+      ctx.lineTo(leftRollerX - 7, yB);
+      ctx.moveTo(rightRollerX + 1, yA);
+      ctx.lineTo(rightRollerX + 7, yB);
+      ctx.moveTo(rightRollerX + 7, yA);
+      ctx.lineTo(rightRollerX + 1, yB);
       ctx.stroke();
     }
 
     // Direction arrows next to roller walls when motors spin
     if (state.rollerDir !== 0) {
       ctx.fillStyle = state.rollerDir > 0 ? '#4ade80' : '#f59e0b';
-      ctx.font = 'bold 13px "Segoe UI", sans-serif';
+      ctx.font = 'bold 11px "Segoe UI", sans-serif';
       ctx.textAlign = 'center';
-      ctx.fillText(state.rollerDir > 0 ? '↑' : '↓', leftRollerX, motorY - 12);
-      ctx.fillText(state.rollerDir > 0 ? '↑' : '↓', rightRollerX, motorY - 12);
+      ctx.fillText(state.rollerDir > 0 ? '↑' : '↓', leftRollerX, motorY - 8);
+      ctx.fillText(state.rollerDir > 0 ? '↑' : '↓', rightRollerX, motorY - 8);
     }
 
-    // 7. Single MFRC522 RFID reader mounted on the FRONT WALL of BOTTOM FLOOR (KAT 1)!
+    // 7. Single MFRC522 RFID reader mounted on the FRONT WALL of BOTTOM FLOOR (KAT 1)
     var rfidY = slotBaseY - cubeH / 2;
     ctx.fillStyle = '#0b4f8c';
-    createRoundedRect(ctx, centerX - 22, rfidY - 8, 44, 16, 3);
+    createRoundedRect(ctx, centerX - 19, rfidY - 6, 38, 12, 2.5);
     ctx.fill();
     ctx.strokeStyle = '#38bdf8';
-    ctx.lineWidth = 1.2;
-    createRoundedRect(ctx, centerX - 22, rfidY - 8, 44, 16, 3);
+    ctx.lineWidth = 1;
+    createRoundedRect(ctx, centerX - 19, rfidY - 6, 38, 12, 2.5);
     ctx.stroke();
     ctx.fillStyle = '#fbbf24';
-    ctx.fillRect(centerX - 16, rfidY - 4, 24, 8);
+    ctx.fillRect(centerX - 13, rfidY - 3, 19, 6);
     ctx.beginPath();
-    ctx.arc(centerX + 15, rfidY, 2.6, 0, Math.PI * 2);
+    ctx.arc(centerX + 12, rfidY, 2.1, 0, Math.PI * 2);
     ctx.fillStyle = rfidLedCol;
     ctx.fill();
-    ctx.fillStyle = '#e0f2fe';
-    ctx.font = 'bold 6px Consolas, monospace';
-    ctx.textAlign = 'center';
-    ctx.fillText('ÖN DUVAR RFID · KAT 1', centerX, rfidY + 14);
 
-    // 8. Right-side Turkish engineering callouts
+    // 8. Right-side compact Turkish engineering callouts (Y = 46..216, zero overlap with footer 247..275)
     function drawCallout(lx, ly, tx, ty, line1, line2, col) {
-      ctx.strokeStyle = 'rgba(148, 163, 184, 0.78)';
-      ctx.lineWidth = 1;
+      ctx.strokeStyle = 'rgba(148, 163, 184, 0.72)';
+      ctx.lineWidth = 0.9;
       ctx.beginPath();
       ctx.moveTo(lx, ly);
       ctx.lineTo(tx - 4, ty);
       ctx.stroke();
       ctx.beginPath();
-      ctx.arc(lx, ly, 2.2, 0, Math.PI * 2);
+      ctx.arc(lx, ly, 2, 0, Math.PI * 2);
       ctx.fillStyle = col || '#cbd5e1';
       ctx.fill();
       ctx.fillStyle = col || '#e2e8f0';
-      ctx.font = 'bold 8.5px "Segoe UI", sans-serif';
+      ctx.font = 'bold 8px "Segoe UI", sans-serif';
       ctx.textAlign = 'left';
-      ctx.fillText(line1, tx, ty - (line2 ? 4 : 0));
+      ctx.fillText(line1, tx, ty - (line2 ? 3.5 : 0));
       if (line2) {
         ctx.fillStyle = '#94a3b8';
-        ctx.font = '7.4px "Segoe UI", sans-serif';
-        ctx.fillText(line2, tx, ty + 6);
+        ctx.font = '6.9px "Segoe UI", sans-serif';
+        ctx.fillText(line2, tx, ty + 5.5);
       }
     }
 
     var imuPitchStr = (state.imu.pitchDeg >= 0 ? '+' : '') + state.imu.pitchDeg.toFixed(1) + '°';
-    drawCallout(shaftX + shaftW + 10, shaftTopY - 7, 224, 62, 'DC Motor Başlığı', 'Üst kırmızı modül + LED', '#fca5a5');
-    drawCallout(40, shaftTopY + 123, 224, 126, 'IMU Denge Sensörü', state.imu.active ? ('RAMPA ' + imuPitchStr + ' · AKTİF') : ('Düz ' + imuPitchStr + ' · Stabil'), state.imu.active ? '#f59e0b' : '#7dd3fc');
-    drawCallout(rightRollerX + rollerR, stageYs[3] || 200, 224, 194, 'Sabit Makara (Daralmaz)', 'Doğrudan yukarı çeker', '#fde68a');
-    drawCallout(centerX + 34, slotBaseY - slotStepPx * 2.2, 224, 252, '5 Kutu Üst Üste', 'CoG: ' + state.imu.cogHeight.toFixed(2) + 'm (LIFO)', '#86efac');
-    drawCallout(centerX + 22, rfidY, 224, 308, 'Dıştan Ön RFID', 'Almadan önce okur', '#38bdf8');
-    drawCallout(shaftX + shaftW - 4, bottomOpenY - 1, 224, 364, '4× Alt Renk Sensörü', csDet === 4 ? '4/4 MAVİ KARE ✓' : (csDet + '/4 · Oto bırakma'), csGlow);
+    drawCallout(shaftX + shaftW + 8, shaftTopY - 5, 222, 46, 'DC Motor Başlığı', 'Üst kırmızı + LED', '#fca5a5');
+    drawCallout(40, shaftTopY + 74, 222, 80, 'IMU Denge', state.imu.active ? ('RAMPA ' + imuPitchStr) : ('Düz ' + imuPitchStr + ' · Stabil'), state.imu.active ? '#f59e0b' : '#7dd3fc');
+    drawCallout(rightRollerX + rollerR, stageYs[3] || 130, 222, 114, 'Sabit Makara', 'Daralmaz, yukarı çeker', '#fde68a');
+    drawCallout(centerX + 32, slotBaseY - slotStepPx * 2.1, 222, 148, '5 Kutu Üst Üste', 'CoG: ' + state.imu.cogHeight.toFixed(2) + 'm (LIFO)', '#86efac');
+    drawCallout(centerX + 19, rfidY, 222, 182, 'Dıştan Ön RFID', 'Almadan önce okur', '#38bdf8');
+    drawCallout(shaftX + shaftW - 4, bottomOpenY - 1, 222, 216, '4× Alt RGB', csDet === 4 ? '4/4 MAVİ ✓' : (csDet + '/4 · Oto bırakma'), csGlow);
 
-    // 9. Bottom status + live IMU / 4×RGB footer strip
+    // 9. Compact bottom footer strip (247..275)
     var motorText = 'TUTUYOR';
     var motorCol = '#7dd3fc';
     if (state.rollerDir > 0) { motorText = 'ÇEK ↑'; motorCol = '#4ade80'; }
     else if (state.rollerDir < 0) { motorText = 'İNDİR ↓'; motorCol = '#f59e0b'; }
 
     ctx.fillStyle = 'rgba(15, 23, 42, 0.96)';
-    ctx.fillRect(0, logicalH - 46, logicalW, 46);
+    ctx.fillRect(0, logicalH - 28, logicalW, 28);
     ctx.strokeStyle = state.imu.active ? 'rgba(245, 158, 11, 0.55)' : 'rgba(248, 113, 113, 0.30)';
     ctx.beginPath();
-    ctx.moveTo(0, logicalH - 46);
-    ctx.lineTo(logicalW, logicalH - 46);
+    ctx.moveTo(0, logicalH - 28);
+    ctx.lineTo(logicalW, logicalH - 28);
     ctx.stroke();
 
     ctx.textAlign = 'left';
-    ctx.font = 'bold 8.4px Consolas, monospace';
+    ctx.font = 'bold 7.6px Consolas, monospace';
     ctx.fillStyle = motorCol;
-    ctx.fillText('MOTOR: ' + motorText + ' · SABİT', 10, logicalH - 32);
+    ctx.fillText('MOTOR: ' + motorText, 10, logicalH - 18);
 
     ctx.fillStyle = '#e2e8f0';
     ctx.textAlign = 'right';
-    ctx.fillText(stackLen + ' / ' + CHIMNEY_MAX_CAPACITY + ' KÜP', logicalW - 10, logicalH - 32);
+    ctx.fillText(stackLen + ' / ' + CHIMNEY_MAX_CAPACITY + ' KÜP', logicalW - 10, logicalH - 18);
 
     ctx.fillStyle = state.imu.active ? '#fcd34d' : (csDet === 4 ? '#86efac' : '#93c5fd');
     ctx.textAlign = 'center';
-    ctx.font = 'bold 8.1px Consolas, monospace';
+    ctx.font = 'bold 7.3px Consolas, monospace';
     ctx.fillText(
       'IMU ' + imuPitchStr + ' | TORK ' + state.imu.frontTorquePct + '/' + state.imu.rearTorquePct +
-      ' | YÜKSEKLİK +' + Math.round((state.imu.elevatorClearanceBoost || 0) * 100) + 'cm | 4×RGB ' + csDet + '/4',
+      ' | +' + Math.round((state.imu.elevatorClearanceBoost || 0) * 100) + 'cm | RGB ' + csDet + '/4',
       logicalW / 2,
-      logicalH - 14
+      logicalH - 7.5
     );
 
     ctx.restore();
@@ -4361,6 +4358,7 @@
     state.imu.onRamp = false;
     state.imu.frontTorquePct = 50;
     state.imu.rearTorquePct = 50;
+    state.imu.rampMode = 'flat';
     state.imu.speedFactor = 1.0;
     state.imu.elevatorClearanceBoost = 0;
     state.imu.statusText = 'DÜZ ZEMİN · STABİL';
@@ -7249,24 +7247,28 @@
     var speedFactor = 1.0;
     var frontTorque = 50;
     var rearTorque = 50;
+    var rampMode = 'flat';
     var statusText = 'DÜZ ZEMİN · STABİL';
     var tipRiskPct = 0;
 
     if (imuActive) {
       if (terr.forwardGradeSin > 0.08) {
         speedFactor = clamp(0.44 - stackCount * 0.032, 0.28, 0.44);
-        frontTorque = 30;
-        rearTorque = 70;
-        statusText = 'IMU AKTİF · TIRMANIŞ DENGELEME';
-      } else if (terr.forwardGradeSin < -0.08) {
-        speedFactor = clamp(0.46 - stackCount * 0.025, 0.34, 0.46);
         frontTorque = 70;
         rearTorque = 30;
-        statusText = 'IMU AKTİF · İNİŞ FRENLEME';
+        rampMode = 'climb';
+        statusText = 'IMU AKTİF · RAMPA ÇIKIŞ (ÖN %70)';
+      } else if (terr.forwardGradeSin < -0.08) {
+        speedFactor = clamp(0.46 - stackCount * 0.025, 0.34, 0.46);
+        frontTorque = 30;
+        rearTorque = 70;
+        rampMode = 'descent';
+        statusText = 'IMU AKTİF · RAMPA İNİŞ (ARKA %70)';
       } else {
         speedFactor = clamp(0.56 - stackCount * 0.02, 0.44, 0.56);
         frontTorque = 50;
         rearTorque = 50;
+        rampMode = 'flat';
         statusText = 'IMU AKTİF · ZİRVE GEÇİŞİ';
       }
       targetBoost = terr.onRamp ? 0.34 : 0.18;
@@ -7279,6 +7281,7 @@
     state.imu.speedFactor = speedFactor;
     state.imu.frontTorquePct = frontTorque;
     state.imu.rearTorquePct = rearTorque;
+    state.imu.rampMode = rampMode;
     state.imu.statusText = statusText;
     state.imu.tipRiskPct = tipRiskPct;
     state.imu.elevatorClearanceBoost = lerp(state.imu.elevatorClearanceBoost, targetBoost, Math.min(1, physDt * 5.5));
@@ -7984,9 +7987,192 @@
         csNote.textContent = 'Alt 4 renk sensörü mavi şehir karesini tarıyor...';
       }
     }
+
+    // 3. Synchronized Front/Rear Wheel Torque Table & Meters
+    updateWheelTorqueTable();
+  }
+
+  function getWheelTorqueMode() {
+    var imu = state.imu || {};
+    if (imu.rampMode === 'climb' || imu.rampMode === 'descent' || imu.rampMode === 'flat') return imu.rampMode;
+    if ((imu.frontTorquePct || 50) > (imu.rearTorquePct || 50)) return 'climb';
+    if ((imu.rearTorquePct || 50) > (imu.frontTorquePct || 50)) return 'descent';
+    return 'flat';
+  }
+
+  function updateWheelTorqueTable() {
+    var imu = state.imu || {};
+    var fPct = typeof imu.frontTorquePct === 'number' ? imu.frontTorquePct : 50;
+    var rPct = typeof imu.rearTorquePct === 'number' ? imu.rearTorquePct : 50;
+    var mode = getWheelTorqueMode();
+
+    var elFV = el('wt-front-val');
+    var elRV = el('wt-rear-val');
+    var elFB = el('wt-front-bar');
+    var elRB = el('wt-rear-bar');
+    var elPill = el('wt-mode-pill');
+    var rFlat = el('wt-row-flat');
+    var rClimb = el('wt-row-climb');
+    var rDesc = el('wt-row-descent');
+
+    if (elFV) elFV.textContent = '%' + fPct;
+    if (elRV) elRV.textContent = '%' + rPct;
+    if (elFB) {
+      elFB.style.width = fPct + '%';
+      elFB.className = 'wt-bar-fill front' + (mode === 'climb' ? ' is-high' : (mode === 'descent' ? ' is-low' : ''));
+    }
+    if (elRB) {
+      elRB.style.width = rPct + '%';
+      elRB.className = 'wt-bar-fill rear' + (mode === 'descent' ? ' is-high' : (mode === 'climb' ? ' is-low' : ''));
+    }
+    if (elPill) {
+      if (mode === 'climb') {
+        elPill.textContent = '▲ RAMPA ÇIKIŞ · 70/30';
+        elPill.className = 'wt-pill climb';
+      } else if (mode === 'descent') {
+        elPill.textContent = '▼ RAMPA İNİŞ · 30/70';
+        elPill.className = 'wt-pill descent';
+      } else {
+        elPill.textContent = 'DÜZ YOL · 50/50';
+        elPill.className = 'wt-pill flat';
+      }
+    }
+    if (rFlat) rFlat.className = mode === 'flat' ? 'active-flat' : '';
+    if (rClimb) rClimb.className = mode === 'climb' ? 'active-climb' : '';
+    if (rDesc) rDesc.className = mode === 'descent' ? 'active-descent' : '';
+  }
+
+  function renderWheelTorqueVisual(elapsed) {
+    if (!state.wheelTorqueCanvas || !state.wheelTorqueCtx) return;
+    var cv = state.wheelTorqueCanvas;
+    var c = state.wheelTorqueCtx;
+    var dpr = Math.min(window.devicePixelRatio || 1, 2);
+    var W = 112, H = 126;
+    if (cv.width !== Math.round(W * dpr) || cv.height !== Math.round(H * dpr)) {
+      cv.width = Math.round(W * dpr);
+      cv.height = Math.round(H * dpr);
+    }
+    c.save();
+    c.scale(dpr, dpr);
+
+    // Background + subtle blueprint grid
+    c.fillStyle = '#050b15';
+    c.fillRect(0, 0, W, H);
+    c.strokeStyle = 'rgba(56, 189, 248, 0.08)';
+    c.lineWidth = 1;
+    for (var gx = 0; gx < W; gx += 16) { c.beginPath(); c.moveTo(gx, 0); c.lineTo(gx, H); c.stroke(); }
+    for (var gy = 0; gy < H; gy += 16) { c.beginPath(); c.moveTo(0, gy); c.lineTo(W, gy); c.stroke(); }
+
+    var imu = state.imu || {};
+    var fPct = typeof imu.frontTorquePct === 'number' ? imu.frontTorquePct : 50;
+    var rPct = typeof imu.rearTorquePct === 'number' ? imu.rearTorquePct : 50;
+    var mode = getWheelTorqueMode();
+
+    // Front/Rear labels
+    c.font = 'bold 8px Consolas, monospace';
+    c.textAlign = 'center';
+    c.textBaseline = 'middle';
+    c.fillStyle = mode === 'climb' ? '#fde68a' : '#7dd3fc';
+    c.fillText('▲ ÖN', W / 2, 11);
+    c.fillStyle = mode === 'descent' ? '#fca5a5' : '#94a3b8';
+    c.fillText('ARKA', W / 2, H - 10);
+
+    // Axles
+    c.strokeStyle = 'rgba(148, 163, 184, 0.45)';
+    c.lineWidth = 3;
+    c.beginPath();
+    c.moveTo(28, 40); c.lineTo(84, 40);
+    c.moveTo(28, 82); c.lineTo(84, 82);
+    c.stroke();
+
+    // Subtle dashed chassis outline (keeps focus purely on the 4 wheels!)
+    c.save();
+    c.strokeStyle = 'rgba(148, 163, 184, 0.35)';
+    c.fillStyle = 'rgba(15, 23, 42, 0.55)';
+    c.lineWidth = 1.2;
+    c.setLineDash([4, 3]);
+    createRoundedRect(c, 34, 24, 44, 74, 6);
+    c.fill();
+    c.stroke();
+    c.restore();
+
+    // Helper: draw one top-down Mecanum wheel with diagonal rollers + torque glow
+    function drawTopWheel(x, y, w, h, pct, isFront, side) {
+      var isHigh = pct >= 65;
+      var isLow = pct <= 35;
+      var col = '#38bdf8';
+      var fillCol = 'rgba(14, 165, 233, 0.32)';
+      if (isHigh && isFront) {
+        col = '#f59e0b';
+        fillCol = 'rgba(245, 158, 11, 0.46)';
+      } else if (isHigh && !isFront) {
+        col = '#ef4444';
+        fillCol = 'rgba(239, 68, 68, 0.46)';
+      } else if (isLow) {
+        col = '#64748b';
+        fillCol = 'rgba(71, 85, 105, 0.32)';
+      }
+      c.save();
+      if (isHigh) {
+        c.shadowColor = col;
+        c.shadowBlur = 6 + 3 * Math.sin((elapsed || 0) * 6);
+      }
+      c.fillStyle = fillCol;
+      createRoundedRect(c, x, y, w, h, 3.5);
+      c.fill();
+      c.strokeStyle = col;
+      c.lineWidth = isHigh ? 1.9 : 1.3;
+      createRoundedRect(c, x, y, w, h, 3.5);
+      c.stroke();
+      c.restore();
+
+      // Diagonal 45° Mecanum treads
+      c.strokeStyle = isHigh ? '#f8fafc' : 'rgba(226, 232, 240, 0.55)';
+      c.lineWidth = 1.2;
+      for (var t = 4; t < h - 2; t += 6) {
+        c.beginPath();
+        if ((isFront && side === -1) || (!isFront && side === 1)) {
+          c.moveTo(x + 2, y + t - 2);
+          c.lineTo(x + w - 2, y + t + 2);
+        } else {
+          c.moveTo(x + w - 2, y + t - 2);
+          c.lineTo(x + 2, y + t + 2);
+        }
+        c.stroke();
+      }
+    }
+
+    // 2 Front wheels + 2 Rear wheels
+    drawTopWheel(15, 26, 13, 28, fPct, true, -1);
+    drawTopWheel(84, 26, 13, 28, fPct, true, 1);
+    drawTopWheel(15, 68, 13, 28, rPct, false, -1);
+    drawTopWheel(84, 68, 13, 28, rPct, false, 1);
+
+    // Direction force arrows (climb: front pull ↑ | descent: rear brake ↓)
+    if (mode === 'climb') {
+      c.fillStyle = '#fbbf24';
+      c.font = 'bold 11px "Segoe UI", sans-serif';
+      c.fillText('↑', 21.5, 19);
+      c.fillText('↑', 90.5, 19);
+    } else if (mode === 'descent') {
+      c.fillStyle = '#f87171';
+      c.font = 'bold 11px "Segoe UI", sans-serif';
+      c.fillText('↓', 21.5, 105);
+      c.fillText('↓', 90.5, 105);
+    }
+
+    // Inside-chassis axle torque percentage badges
+    c.font = 'bold 8.5px Consolas, monospace';
+    c.fillStyle = mode === 'climb' ? '#fde68a' : (mode === 'descent' ? '#94a3b8' : '#e0f2fe');
+    c.fillText('%' + fPct, W / 2, 40.5);
+    c.fillStyle = mode === 'descent' ? '#fecaca' : (mode === 'climb' ? '#94a3b8' : '#e0f2fe');
+    c.fillText('%' + rPct, W / 2, 82.5);
+
+    c.restore();
   }
 
   function renderLiveSensorCanvases(elapsed) {
+    renderWheelTorqueVisual(elapsed);
     // 1. LIVE IMU HORIZON + PITCH WAVEFORM CANVAS (240×112)
     if (state.imuCanvas && state.imuCtx) {
       var ic = state.imuCtx;
@@ -9774,6 +9960,8 @@
     state.chimneyCtx = state.chimneyCanvas ? state.chimneyCanvas.getContext('2d') : null;
     state.imuCanvas = el('imu-live-canvas');
     state.imuCtx = state.imuCanvas ? state.imuCanvas.getContext('2d') : null;
+    state.wheelTorqueCanvas = el('wheel-torque-canvas');
+    state.wheelTorqueCtx = state.wheelTorqueCanvas ? state.wheelTorqueCanvas.getContext('2d') : null;
     state.colorSensorCanvas = el('color-sensor-canvas');
     state.colorSensorCtx = state.colorSensorCanvas ? state.colorSensorCanvas.getContext('2d') : null;
 
