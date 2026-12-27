@@ -1239,6 +1239,7 @@
     onCubeClicked: null,
     onBatchDelivered: null,
     lastTeleUpdate: 0,
+    arenaFullscreen: false,
 
     // Time Control: Pause & Rewind / Timeline Scrubbing (20 Hz snapshot ring buffer = 120s)
     timeCtrl: {
@@ -9502,6 +9503,27 @@
       el('btn-robot-speed').textContent = 'Hız: ' + state.speedMultiplier + 'x';
     });
 
+    // Fullscreen Competition Arena controls
+    var btnArenaFs = el('btn-arena-fullscreen');
+    var btnHudFs = el('btn-hud-fullscreen');
+    var btnFsNew = el('btn-fs-new-scenario');
+    if (btnArenaFs) btnArenaFs.addEventListener('click', toggleArenaFullscreen);
+    if (btnHudFs) btnHudFs.addEventListener('click', toggleArenaFullscreen);
+    if (btnFsNew) {
+      btnFsNew.addEventListener('click', function () {
+        var spawnBtn = el('btn-spawn-cubes-3d');
+        if (spawnBtn) spawnBtn.click();
+      });
+    }
+    document.addEventListener('fullscreenchange', function () {
+      if (!document.fullscreenElement && state.arenaFullscreen) {
+        exitArenaFullscreen();
+      } else {
+        resize();
+        window.requestAnimationFrame(resize);
+      }
+    });
+
     // Time Control Bar bindings (Pause / Rewind / Step / Scrub Slider)
     var btnTimePause = el('btn-time-pause');
     var btnTimeRewind = el('btn-time-rewind');
@@ -9603,7 +9625,11 @@
         state.keys[ev.code] = true;
       }
       if (!ev.repeat) {
-        if (ev.code === 'KeyP') {
+        if (ev.code === 'Escape' && state.arenaFullscreen) {
+          ev.preventDefault();
+          exitArenaFullscreen();
+          return;
+        } else if (ev.code === 'KeyP') {
           toggleTimePause();
           return;
         } else if (ev.code === 'KeyZ') {
@@ -9637,6 +9663,66 @@
     });
 
     window.addEventListener('resize', resize);
+  }
+
+  function syncFullscreenUi() {
+    var on = Boolean(state.arenaFullscreen);
+    var btnFs = el('btn-arena-fullscreen');
+    var btnHud = el('btn-hud-fullscreen');
+    if (btnFs) {
+      btnFs.classList.toggle('is-fullscreen', on);
+      btnFs.textContent = on ? '✕ Tam Ekrandan Çık' : '⛶ Tam Ekran';
+    }
+    if (btnHud) {
+      btnHud.textContent = on ? '✕' : '⛶';
+      btnHud.title = on ? 'Tam Ekrandan Çık (Esc)' : 'Tam Ekran (Esc ile çık)';
+    }
+  }
+
+  function scheduleFullscreenResize() {
+    resize();
+    window.requestAnimationFrame(resize);
+    window.setTimeout(resize, 120);
+  }
+
+  function enterArenaFullscreen() {
+    var panel = el('arena-panel');
+    if (!panel) return;
+    panel.classList.add('arena-fullscreen');
+    document.body.classList.add('arena-fs-lock');
+    state.arenaFullscreen = true;
+    syncFullscreenUi();
+    scheduleFullscreenResize();
+    try {
+      if (panel.requestFullscreen && !document.fullscreenElement) {
+        var pr = panel.requestFullscreen();
+        if (pr && typeof pr.catch === 'function') {
+          pr.catch(function () {});
+        }
+      }
+    } catch (e) {}
+  }
+
+  function exitArenaFullscreen() {
+    var panel = el('arena-panel');
+    if (panel) panel.classList.remove('arena-fullscreen');
+    document.body.classList.remove('arena-fs-lock');
+    state.arenaFullscreen = false;
+    syncFullscreenUi();
+    scheduleFullscreenResize();
+    try {
+      if (document.fullscreenElement && document.exitFullscreen) {
+        var pr = document.exitFullscreen();
+        if (pr && typeof pr.catch === 'function') {
+          pr.catch(function () {});
+        }
+      }
+    } catch (e) {}
+  }
+
+  function toggleArenaFullscreen() {
+    if (state.arenaFullscreen) exitArenaFullscreen();
+    else enterArenaFullscreen();
   }
 
   function resize() {
@@ -9772,6 +9858,10 @@
     toggleTimePause: toggleTimePause,
     setTimeRewinding: setTimeRewinding,
     stepTimeBySeconds: stepTimeBySeconds,
+    enterArenaFullscreen: enterArenaFullscreen,
+    exitArenaFullscreen: exitArenaFullscreen,
+    toggleArenaFullscreen: toggleArenaFullscreen,
+    isArenaFullscreen: function () { return Boolean(state.arenaFullscreen); },
     getTimeControlState: function () {
       var tc = state.timeCtrl;
       return {
