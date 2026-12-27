@@ -8213,6 +8213,7 @@
     var elNA = el('race-name-arm');
     var elDL = el('race-diff-label');
     var btnRace = el('btn-race-both');
+    var btnFsRace = el('btn-fs-race-both');
 
     var isVs = state.arenaMode === 'versus';
     if (elNE) elNE.textContent = isVs ? '🏗️ Asansörlü İKA · A Şeridi' : '🏗️ Asansörlü İKA · Platform 1';
@@ -8246,6 +8247,10 @@
       if (btnRace) {
         btnRace.classList.toggle('racing', r.active);
         btnRace.textContent = r.active ? '⏹ Kapışmayı Durdur' : '⚔️ 1v1 Kapışmayı Başlat';
+      }
+      if (btnFsRace) {
+        btnFsRace.classList.toggle('racing', r.active);
+        btnFsRace.textContent = r.active ? '⏹ Durdur' : '⚔️ Başlat';
       }
       return;
     }
@@ -8293,6 +8298,10 @@
     if (btnRace) {
       btnRace.classList.toggle('racing', r.active);
       btnRace.textContent = r.active ? '⏹ Yarışı Durdur' : '🏁 İkisini Aynı Anda Başlat';
+    }
+    if (btnFsRace) {
+      btnFsRace.classList.toggle('racing', r.active);
+      btnFsRace.textContent = r.active ? '⏹ Durdur' : '🏁 Başlat';
     }
   }
 
@@ -9507,12 +9516,19 @@
     var btnArenaFs = el('btn-arena-fullscreen');
     var btnHudFs = el('btn-hud-fullscreen');
     var btnFsNew = el('btn-fs-new-scenario');
+    var btnFsRace = el('btn-fs-race-both');
     if (btnArenaFs) btnArenaFs.addEventListener('click', toggleArenaFullscreen);
     if (btnHudFs) btnHudFs.addEventListener('click', toggleArenaFullscreen);
     if (btnFsNew) {
       btnFsNew.addEventListener('click', function () {
         var spawnBtn = el('btn-spawn-cubes-3d');
         if (spawnBtn) spawnBtn.click();
+      });
+    }
+    if (btnFsRace) {
+      btnFsRace.addEventListener('click', function () {
+        var raceBtn = el('btn-race-both');
+        if (raceBtn) raceBtn.click();
       });
     }
     document.addEventListener('fullscreenchange', function () {
