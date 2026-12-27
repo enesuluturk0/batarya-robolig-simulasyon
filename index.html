@@ -98,6 +98,20 @@
         </div>
       </div>
 
+      <div id="time-control-bar" class="time-control-bar" role="region" aria-label="Simülasyon Zaman Kontrolü">
+        <div class="time-ctrl-buttons">
+          <button type="button" id="btn-time-rewind" class="btn btn-mini-lg time-btn time-btn-rewind" title="Zamanı geriye sar / durdur (X)">⏪ Geri Sar</button>
+          <button type="button" id="btn-time-step-back" class="btn btn-mini-lg time-btn" title="3 saniye geri sar (Z)">⏮ -3 sn</button>
+          <button type="button" id="btn-time-pause" class="btn btn-mini-lg time-btn time-btn-pause" title="Zamanı duraklat / devam ettir (P)">⏸ Duraklat</button>
+          <button type="button" id="btn-time-step-fwd" class="btn btn-mini-lg time-btn" title="Kayıtlı geçmişte 3 saniye ileri al">⏭ +3 sn</button>
+        </div>
+        <div class="time-scrub-wrap">
+          <span id="time-mode-pill" class="time-mode-pill live">● CANLI</span>
+          <input type="range" id="time-scrub-slider" class="time-scrub-slider" min="0" max="0" value="0" step="1" aria-label="Simülasyon zaman çizelgesi">
+          <span id="time-scrub-readout" class="time-scrub-readout mono">00.00 / 00.00 sn</span>
+        </div>
+      </div>
+
       <div class="arena-split">
         <div id="robot-3d-viewport" class="robot-3d-viewport" aria-label="3D Robot ve Şehir Dağıtım Platformu">
           <div class="arena-hud-top">
@@ -142,7 +156,7 @@
           </div>
 
           <div id="arena-hud-hint" class="arena-hud-bottom">
-            RTS Kamera: WASD / Ok (Shift: Hızlı) &middot; Q/E veya Sürükle: Döndür &middot; Tekerlek: Yakınlaştır &middot; Küpe Tıkla: Bacaya Al ve Okut
+            RTS Kamera: WASD / Ok (Shift: Hızlı) &middot; Q/E veya Sürükle: Döndür &middot; Tekerlek: Yakınlaştır &middot; Küpe Tıkla: Bacaya Al ve Okut &middot; P: Duraklat &middot; Z: -3 sn &middot; X: Geri Sar
           </div>
         </div>
 
