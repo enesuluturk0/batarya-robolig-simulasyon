@@ -47,7 +47,7 @@
     </header>
 
     <!-- 3D Autonomous RFID UGV & City Delivery Platform -->
-    <section class="panel arena-panel">
+    <section id="arena-panel" class="panel arena-panel">
       <div class="panel-header">
         <div>
           <h2>3D Otonom RFID İnsansız Kara Aracı &amp; Dağıtım Platformu</h2>
@@ -100,6 +100,7 @@
 
       <div id="time-control-bar" class="time-control-bar" role="region" aria-label="Simülasyon Zaman Kontrolü">
         <div class="time-ctrl-buttons">
+          <button type="button" id="btn-fs-new-scenario" class="btn btn-primary btn-mini-lg time-btn fs-only" title="Yeni 7 Küp / 5 Şehir senaryosu oluştur">🎲 Yeni Senaryo</button>
           <button type="button" id="btn-time-rewind" class="btn btn-mini-lg time-btn time-btn-rewind" title="Zamanı geriye sar / durdur (X)">⏪ Geri Sar</button>
           <button type="button" id="btn-time-step-back" class="btn btn-mini-lg time-btn" title="3 saniye geri sar (Z)">⏮ -3 sn</button>
           <button type="button" id="btn-time-pause" class="btn btn-mini-lg time-btn time-btn-pause" title="Zamanı duraklat / devam ettir (P)">⏸ Duraklat</button>
@@ -110,6 +111,7 @@
           <input type="range" id="time-scrub-slider" class="time-scrub-slider" min="0" max="0" value="0" step="1" aria-label="Simülasyon zaman çizelgesi">
           <span id="time-scrub-readout" class="time-scrub-readout mono">00.00 / 00.00 sn</span>
         </div>
+        <button type="button" id="btn-arena-fullscreen" class="btn btn-mini-lg time-btn time-btn-fs" title="Platformu tam ekran yap / çık (Esc)">⛶ Tam Ekran</button>
       </div>
 
       <div class="arena-split">
@@ -127,6 +129,7 @@
               <button type="button" id="btn-zoom-in" class="hud-btn" title="Yakınlaştır">+</button>
               <button type="button" id="btn-zoom-out" class="hud-btn" title="Uzaklaştır">−</button>
               <button type="button" id="btn-cam-reset" class="hud-btn" title="Kamerayı Sıfırla">↺</button>
+              <button type="button" id="btn-hud-fullscreen" class="hud-btn" title="Tam Ekran (Esc ile çık)">⛶</button>
             </div>
           </div>
 
