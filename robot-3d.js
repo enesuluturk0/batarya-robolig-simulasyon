@@ -8542,6 +8542,7 @@
       wasOnRamp: state.wasOnRamp,
       robotLocation: state.robotLocation,
       steerAngle: state.steerAngle,
+      wheelRotX: state.wheelSpinGroups.map(function (w) { return w && w.group ? w.group.rotation.x : 0; }),
       pivotState: state.pivotState,
       pivotPauseTimer: state.pivotPauseTimer,
       lowerTurnDir: state.lowerTurnDir,
@@ -8596,6 +8597,7 @@
         accel: arm.accel,
         yawRate: arm.yawRate,
         steerAngle: arm.steerAngle,
+        wheelRotX: arm.wheelSpinGroups.map(function (w) { return w && w.group ? w.group.rotation.x : 0; }),
         suspOffset: arm.suspOffset,
         suspVel: arm.suspVel,
         chassisPitch: arm.chassisPitch,
@@ -8864,6 +8866,13 @@
       state.robotGroup.position.set(state.robotX, state.robotY, state.robotZ);
       state.robotGroup.rotation.set(state.robotFallPitch, 0, state.robotFallRoll);
     }
+    if (snap.wheelRotX) {
+      for (var wi = 0; wi < state.wheelSpinGroups.length; wi++) {
+        if (state.wheelSpinGroups[wi] && state.wheelSpinGroups[wi].group && typeof snap.wheelRotX[wi] === 'number') {
+          state.wheelSpinGroups[wi].group.rotation.x = snap.wheelRotX[wi];
+        }
+      }
+    }
     if (state.lowerModuleGroup) {
       state.lowerModuleGroup.rotation.order = 'YXZ';
       state.lowerModuleGroup.rotation.set(state.chassisPitch, state.lowerHeading, state.chassisRoll);
@@ -8879,6 +8888,16 @@
       arm.bodyGroup.position.y = arm.suspOffset;
       arm.bodyGroup.rotation.order = 'YXZ';
       arm.bodyGroup.rotation.set(arm.chassisPitch, arm.heading, arm.chassisRoll);
+      if (as.wheelRotX) {
+        for (var awi = 0; awi < arm.wheelSpinGroups.length; awi++) {
+          if (arm.wheelSpinGroups[awi] && arm.wheelSpinGroups[awi].group && typeof as.wheelRotX[awi] === 'number') {
+            arm.wheelSpinGroups[awi].group.rotation.x = as.wheelRotX[awi];
+          }
+        }
+      }
+      if (arm.steerPivots) {
+        arm.steerPivots.forEach(function (p) { p.rotation.y = arm.steerAngle; });
+      }
       applyArmIK();
     }
 
@@ -9041,6 +9060,66 @@
     }
   }
 
+  function applyRewindSubframe(cursorFloat) {
+    var tc = state.timeCtrl;
+    if (!tc.history.length) return;
+    var cf = Math.max(0, Math.min(tc.history.length - 1, cursorFloat));
+    var discreteIdx = Math.round(cf);
+    if (discreteIdx !== tc.cursor) {
+      restoreTimeSnapshot(discreteIdx);
+    }
+    tc.cursorFloat = cf;
+
+    var i0 = Math.floor(cf);
+    var i1 = Math.min(tc.history.length - 1, i0 + 1);
+    var f = cf - i0;
+    var s0 = tc.history[i0];
+    var s1 = tc.history[i1];
+    if (!s0 || !s1 || i0 === i1) return;
+
+    // Smooth 60 FPS position & exact road-proportional wheel rotation reversal for Elevator UGV
+    if (state.robotGroup && Math.hypot(s1.robotX - s0.robotX, s1.robotZ - s0.robotZ) < 4.0) {
+      state.robotGroup.position.set(
+        lerp(s0.robotX, s1.robotX, f),
+        lerp(s0.robotY, s1.robotY, f),
+        lerp(s0.robotZ, s1.robotZ, f)
+      );
+      if (s0.wheelRotX && s1.wheelRotX) {
+        for (var wi = 0; wi < state.wheelSpinGroups.length; wi++) {
+          var wg = state.wheelSpinGroups[wi];
+          if (wg && wg.group && typeof s0.wheelRotX[wi] === 'number' && typeof s1.wheelRotX[wi] === 'number') {
+            wg.group.rotation.x = lerp(s0.wheelRotX[wi], s1.wheelRotX[wi], f);
+          }
+        }
+      }
+      var rAng = lerp(s0.rollerAngle, s1.rollerAngle, f);
+      for (var lr = 0; lr < state.leftRollers.length; lr++) state.leftRollers[lr].rotation.z = rAng;
+      for (var rr = 0; rr < state.rightRollers.length; rr++) state.rightRollers[rr].rotation.z = -rAng;
+    }
+
+    // Smooth 60 FPS position, steering & exact road-proportional wheel rotation reversal for Arm UGV
+    var arm = state.arm;
+    if (arm.group && s0.arm && s1.arm && Math.hypot(s1.arm.x - s0.arm.x, s1.arm.z - s0.arm.z) < 4.0) {
+      arm.group.position.set(
+        lerp(s0.arm.x, s1.arm.x, f),
+        lerp(s0.arm.y, s1.arm.y, f),
+        lerp(s0.arm.z, s1.arm.z, f)
+      );
+      if (s0.arm.wheelRotX && s1.arm.wheelRotX) {
+        for (var awi = 0; awi < arm.wheelSpinGroups.length; awi++) {
+          var awg = arm.wheelSpinGroups[awi];
+          if (awg && awg.group && typeof s0.arm.wheelRotX[awi] === 'number' && typeof s1.arm.wheelRotX[awi] === 'number') {
+            awg.group.rotation.x = lerp(s0.arm.wheelRotX[awi], s1.arm.wheelRotX[awi], f);
+          }
+        }
+      }
+      if (arm.steerPivots) {
+        var steerNow = lerp(s0.arm.steerAngle, s1.arm.steerAngle, f);
+        arm.steerPivots.forEach(function (p) { p.rotation.y = steerNow; });
+      }
+    }
+  }
+
   function animate() {
     if (state.renderPaused) {
       state.rafId = null;
@@ -9054,10 +9133,7 @@
     if (state.timeCtrl.rewinding) {
       var stepF = (dt * state.speedMultiplier) / state.timeCtrl.sampleInterval;
       state.timeCtrl.cursorFloat = Math.max(0, state.timeCtrl.cursorFloat - stepF);
-      var targetIdx = Math.round(state.timeCtrl.cursorFloat);
-      if (targetIdx !== state.timeCtrl.cursor) {
-        restoreTimeSnapshot(targetIdx);
-      }
+      applyRewindSubframe(state.timeCtrl.cursorFloat);
       if (state.timeCtrl.cursorFloat <= 0) {
         state.timeCtrl.rewinding = false;
         state.timeCtrl.paused = true;
